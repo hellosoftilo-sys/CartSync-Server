@@ -182,4 +182,418 @@ describe('OrdersService', () => {
       }),
     );
   });
+
+  it('processes same-price size swap (M -> L) with zero cash movement', async () => {
+    const orderItemUpdate = vi.fn().mockResolvedValue({});
+    const branchInventoryUpsert = vi.fn().mockResolvedValue({ stockQty: 6 });
+    const branchInventoryUpdate = vi.fn().mockResolvedValue({ stockQty: 4 });
+    const stockLedgerCreate = vi.fn().mockResolvedValue({});
+    const orderExchangeCreate = vi.fn().mockResolvedValue({
+      id: 'ex-1',
+      createdAt: new Date('2026-12-13T00:00:00Z'),
+    });
+    const orderUpdate = vi.fn().mockResolvedValue({});
+
+    const tx = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'ord-1',
+          invoiceNo: 'INV-202612-0001',
+          status: OrderStatus.COMPLETED,
+          grandTotal: 1200,
+          paidAmount: 1200,
+          dueAmount: 0,
+          customerId: null,
+          customer: null,
+          items: [
+            {
+              id: 'oi-1',
+              variantId: 'var-m',
+              productName: 'Polo Shirt',
+              variantName: 'Size M',
+              sku: 'POLO-M',
+              quantity: 1,
+              returnedQty: 0,
+              unitPrice: 1200,
+            },
+          ],
+        }),
+        update: orderUpdate,
+      },
+      branch: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'b-2',
+          name: 'Banani',
+          code: 'BN-02',
+          isActive: true,
+        }),
+      },
+      orderItem: { update: orderItemUpdate },
+      branchInventory: {
+        upsert: branchInventoryUpsert,
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'inv-l',
+          stockQty: 5,
+          reservedQty: 0,
+        }),
+        update: branchInventoryUpdate,
+      },
+      stockLedger: { create: stockLedgerCreate },
+      productVariant: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'var-l',
+            name: 'Size L',
+            sku: 'POLO-L',
+            sellingPrice: 1200,
+            discountPrice: null,
+            product: { name: 'Polo Shirt', isActive: true },
+          },
+        ]),
+      },
+      orderExchange: { create: orderExchangeCreate },
+    };
+
+    const prisma = {
+      $transaction: vi.fn((cb: (client: unknown) => unknown) => cb(tx)),
+    };
+
+    const service = new OrdersService(
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+
+    const receipt = await service.processExchangeOrReturn(
+      'ord-1',
+      {
+        branchId: 'b-2',
+        returnItems: [
+          {
+            orderItemId: 'oi-1',
+            variantId: 'var-m',
+            quantity: 1,
+            condition: 'RESELLABLE',
+          },
+        ],
+        replacementItems: [{ variantId: 'var-l', quantity: 1 }],
+      },
+      'cashier-1',
+    );
+
+    expect(receipt.exchangeType).toBe('EXCHANGE');
+    expect(receipt.orderStatus).toBe(OrderStatus.EXCHANGED);
+    expect(receipt.netPayableOrRefund).toBe(0);
+    expect(receipt.netPaidAmount).toBe(0);
+    expect(receipt.refundAmount).toBe(0);
+
+    expect(branchInventoryUpsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { branchId_variantId: { branchId: 'b-2', variantId: 'var-m' } },
+        update: { stockQty: { increment: 1 } },
+      }),
+    );
+    expect(branchInventoryUpdate).toHaveBeenCalledWith({
+      where: { id: 'inv-l' },
+      data: { stockQty: { decrement: 1 } },
+    });
+    expect(stockLedgerCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: StockMovementType.RETURN_IN,
+          quantity: 1,
+        }),
+      }),
+    );
+    expect(stockLedgerCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: StockMovementType.EXCHANGE_OUT,
+          quantity: -1,
+        }),
+      }),
+    );
+  });
+
+  it('processes higher-price garment upgrade with extra cash payment', async () => {
+    const orderUpdate = vi.fn().mockResolvedValue({});
+    const tx = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'ord-1',
+          invoiceNo: 'INV-202612-0002',
+          status: OrderStatus.COMPLETED,
+          grandTotal: 1000,
+          paidAmount: 1000,
+          dueAmount: 0,
+          customerId: null,
+          customer: null,
+          items: [
+            {
+              id: 'oi-1',
+              variantId: 'var-1',
+              productName: 'T-Shirt',
+              variantName: 'Size M',
+              sku: 'TS-M',
+              quantity: 1,
+              returnedQty: 0,
+              unitPrice: 1000,
+            },
+          ],
+        }),
+        update: orderUpdate,
+      },
+      branch: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'b-1',
+          name: 'HQ',
+          code: 'HQ-01',
+          isActive: true,
+        }),
+      },
+      orderItem: { update: vi.fn().mockResolvedValue({}) },
+      branchInventory: {
+        upsert: vi.fn().mockResolvedValue({ stockQty: 3 }),
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'inv-2',
+          stockQty: 4,
+          reservedQty: 0,
+        }),
+        update: vi.fn().mockResolvedValue({ stockQty: 3 }),
+      },
+      stockLedger: { create: vi.fn().mockResolvedValue({}) },
+      productVariant: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'var-2',
+            name: 'Denim Jacket L',
+            sku: 'DJ-L',
+            sellingPrice: 1800,
+            discountPrice: 1650,
+            product: { name: 'Denim Jacket', isActive: true },
+          },
+        ]),
+      },
+      orderExchange: {
+        create: vi.fn().mockResolvedValue({
+          id: 'ex-2',
+          createdAt: new Date('2026-12-13T00:00:00Z'),
+        }),
+      },
+    };
+
+    const prisma = {
+      $transaction: vi.fn((cb: (client: unknown) => unknown) => cb(tx)),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+
+    const receipt = await service.processExchangeOrReturn(
+      'ord-1',
+      {
+        branchId: 'b-1',
+        returnItems: [
+          {
+            orderItemId: 'oi-1',
+            variantId: 'var-1',
+            quantity: 1,
+            condition: 'RESELLABLE',
+          },
+        ],
+        replacementItems: [{ variantId: 'var-2', quantity: 1 }],
+        paymentMethod: PaymentMethod.CASH,
+      },
+      'cashier-1',
+    );
+
+    expect(receipt.returnCredit).toBe(1000);
+    expect(receipt.replacementTotal).toBe(1650);
+    expect(receipt.netPayableOrRefund).toBe(650);
+    expect(receipt.netPaidAmount).toBe(650);
+    expect(receipt.paymentMethod).toBe(PaymentMethod.CASH);
+    expect(orderUpdate).toHaveBeenCalledWith({
+      where: { id: 'ord-1' },
+      data: expect.objectContaining({
+        status: OrderStatus.EXCHANGED,
+        hasExchanges: true,
+        grandTotal: 1650,
+        paidAmount: 1650,
+        paymentStatus: PaymentStatus.PAID,
+      }),
+    });
+  });
+
+  it('processes pure return with refund and marks order RETURNED when all items returned', async () => {
+    const orderUpdate = vi.fn().mockResolvedValue({});
+    const customerUpdate = vi.fn().mockResolvedValue({});
+    const stockLedgerCreate = vi.fn().mockResolvedValue({});
+    const tx = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'ord-1',
+          invoiceNo: 'INV-202612-0003',
+          status: OrderStatus.COMPLETED,
+          grandTotal: 1500,
+          paidAmount: 1500,
+          dueAmount: 0,
+          customerId: 'cust-1',
+          customer: { id: 'cust-1', dueBalance: 200 },
+          items: [
+            {
+              id: 'oi-1',
+              variantId: 'var-1',
+              productName: 'Kurti',
+              variantName: 'Size S',
+              sku: 'KUR-S',
+              quantity: 1,
+              returnedQty: 0,
+              unitPrice: 1500,
+            },
+          ],
+        }),
+        update: orderUpdate,
+      },
+      branch: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'b-1',
+          name: 'HQ',
+          code: 'HQ-01',
+          isActive: true,
+        }),
+      },
+      orderItem: { update: vi.fn().mockResolvedValue({}) },
+      branchInventory: {
+        findUnique: vi.fn().mockResolvedValue({ stockQty: 2 }),
+      },
+      stockLedger: { create: stockLedgerCreate },
+      customer: { update: customerUpdate },
+      orderExchange: {
+        create: vi.fn().mockResolvedValue({
+          id: 'ex-3',
+          createdAt: new Date('2026-12-13T00:00:00Z'),
+        }),
+      },
+    };
+
+    const prisma = {
+      $transaction: vi.fn((cb: (client: unknown) => unknown) => cb(tx)),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+
+    const receipt = await service.processExchangeOrReturn(
+      'ord-1',
+      {
+        branchId: 'b-1',
+        returnItems: [
+          {
+            orderItemId: 'oi-1',
+            variantId: 'var-1',
+            quantity: 1,
+            condition: 'DAMAGED',
+            reason: 'Zipper broken',
+          },
+        ],
+        replacementItems: [],
+        paymentMethod: PaymentMethod.BKASH,
+      },
+      'cashier-1',
+    );
+
+    expect(receipt.exchangeType).toBe('FULL_RETURN');
+    expect(receipt.orderStatus).toBe(OrderStatus.RETURNED);
+    expect(receipt.netPayableOrRefund).toBe(-1500);
+    expect(receipt.dueAdjusted).toBe(200);
+    expect(receipt.refundAmount).toBe(1300);
+
+    expect(stockLedgerCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          type: StockMovementType.DAMAGE,
+          quantity: 0,
+        }),
+      }),
+    );
+    expect(customerUpdate).toHaveBeenCalledWith({
+      where: { id: 'cust-1' },
+      data: { dueBalance: { decrement: 200 } },
+    });
+    expect(orderUpdate).toHaveBeenCalledWith({
+      where: { id: 'ord-1' },
+      data: expect.objectContaining({
+        status: OrderStatus.RETURNED,
+        paymentStatus: PaymentStatus.REFUNDED,
+      }),
+    });
+  });
+
+  it('prevents duplicate return exceeding purchased quantity', async () => {
+    const tx = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'ord-1',
+          invoiceNo: 'INV-202612-0004',
+          status: OrderStatus.EXCHANGED,
+          grandTotal: 1000,
+          paidAmount: 1000,
+          dueAmount: 0,
+          customerId: null,
+          customer: null,
+          items: [
+            {
+              id: 'oi-1',
+              variantId: 'var-1',
+              productName: 'Shirt',
+              variantName: 'M',
+              sku: 'SH-M',
+              quantity: 2,
+              returnedQty: 2,
+              unitPrice: 500,
+            },
+          ],
+        }),
+      },
+      branch: {
+        findUnique: vi.fn().mockResolvedValue({
+          id: 'b-1',
+          name: 'HQ',
+          code: 'HQ-01',
+          isActive: true,
+        }),
+      },
+    };
+
+    const prisma = {
+      $transaction: vi.fn((cb: (client: unknown) => unknown) => cb(tx)),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      {} as never,
+      {} as never,
+    );
+
+    await expect(
+      service.processExchangeOrReturn(
+        'ord-1',
+        {
+          branchId: 'b-1',
+          returnItems: [
+            {
+              orderItemId: 'oi-1',
+              variantId: 'var-1',
+              quantity: 1,
+              condition: 'RESELLABLE',
+            },
+          ],
+        },
+        'cashier-1',
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
 });

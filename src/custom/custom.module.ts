@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { BranchesModule } from './modules/branches/branches.module.js';
+import { CashShiftsModule } from './modules/cash-shifts/cash-shifts.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
@@ -22,6 +23,7 @@ import { StockTransfersModule } from './modules/stock-transfers/stock-transfers.
     StockTransfersModule,
     CustomersModule,
     OrdersModule,
+    CashShiftsModule,
   ],
   providers: [],
   exports: [
@@ -32,6 +34,7 @@ import { StockTransfersModule } from './modules/stock-transfers/stock-transfers.
     StockTransfersModule,
     CustomersModule,
     OrdersModule,
+    CashShiftsModule,
   ],
 })
 export class CustomModule {}

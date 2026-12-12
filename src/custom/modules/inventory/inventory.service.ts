@@ -82,11 +82,14 @@ export class InventoryService {
       case StockMovementType.PURCHASE:
       case StockMovementType.ONLINE_RETURN:
       case StockMovementType.TRANSFER_IN:
+      case StockMovementType.RETURN_IN:
+      case StockMovementType.EXCHANGE_IN:
         nextStockQty += quantity;
         break;
 
       case StockMovementType.POS_SALE:
       case StockMovementType.TRANSFER_OUT:
+      case StockMovementType.EXCHANGE_OUT:
         if (available < quantity) {
           throw new BadRequestException(
             `Insufficient available stock in branch "${branchId}" (available: ${available}, requested: ${quantity})`,

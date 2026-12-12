@@ -48,6 +48,9 @@ model User {
   userPermissions      UserPermission[]
   notifications        Notification[]
   pushSubscriptions    PushSubscription[]
+  openedShifts         CashShift[]        @relation("OpenedShifts")
+  closedShifts         CashShift[]        @relation("ClosedShifts")
+  recordedExpenses     PettyCashExpense[] @relation("RecordedExpenses")
 
   @@index([role])
   @@index([customRoleId])
@@ -215,6 +218,10 @@ enum StockMovementType {
   TRANSFER_OUT
   TRANSFER_IN
   ADJUSTMENT
+  RETURN_IN
+  DAMAGE
+  EXCHANGE_IN
+  EXCHANGE_OUT
 }
 
 enum TransferStatus {
@@ -242,6 +249,9 @@ model Branch {
   incomingTransfers   StockTransfer[] @relation("ToBranch")
   users               User[]
   orders              Order[]
+  exchanges           OrderExchange[]
+  cashShifts          CashShift[]
+  pettyCashExpenses   PettyCashExpense[]
 
   @@map("branches")
 }
@@ -394,6 +404,7 @@ enum OrderStatus {
   SHIPPED       // Handed to courier (stock deducted)
   DELIVERED     // Online order delivered
   COMPLETED     // Instant POS counter sale (stock deducted immediately)
+  EXCHANGED     // Partially or fully exchanged
   CANCELLED     // Cancelled (reserved stock released)
   RETURNED      // Returned after fulfillment (stock restocked)
 }
@@ -453,7 +464,9 @@ model Order {
   paymentDetails Json?          // e.g. [{ method: "CASH", amount: 500 }, { method: "BKASH", amount: 700, trxId: "..." }]
   shippingInfo   Json?          // For ONLINE channel: { recipientName, phone, address, city, courierNote }
   note           String?
+  hasExchanges   Boolean        @default(false)
   items          OrderItem[]
+  exchanges      OrderExchange[]
   createdById    String?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
@@ -474,10 +487,83 @@ model OrderItem {
   variantName  String
   sku          String
   quantity     Int
+  returnedQty  Int            @default(0)
   unitCost     Decimal        @db.Decimal(12, 2) // Snapshot of costPrice for accurate historical profit analytics
   unitPrice    Decimal        @db.Decimal(12, 2)
   discount     Decimal        @default(0) @db.Decimal(12, 2)
   totalPrice   Decimal        @db.Decimal(12, 2)
 
   @@map("order_items")
+}
+
+model OrderExchange {
+  id                 String         @id @default(uuid())
+  orderId            String
+  order              Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderNumber        String
+  branchId           String
+  branch             Branch         @relation(fields: [branchId], references: [id])
+  processedById      String?
+  exchangeType       String
+  returnedItems      Json
+  replacementItems   Json
+  returnCredit       Decimal        @db.Decimal(12, 2)
+  replacementTotal   Decimal        @db.Decimal(12, 2)
+  netPayableOrRefund Decimal        @db.Decimal(12, 2)
+  dueAdjusted        Decimal        @default(0) @db.Decimal(12, 2)
+  refundAmount       Decimal        @default(0) @db.Decimal(12, 2)
+  paymentMethod      PaymentMethod?
+  note               String?
+  createdAt          DateTime       @default(now())
+
+  @@index([orderId])
+  @@index([branchId])
+  @@map("order_exchanges")
+}
+
+// =============================================================================
+// Phase 3: Cash Register Shift Closing & Petty Cash Expense Engine
+// =============================================================================
+
+model CashShift {
+  id             String             @id @default(uuid())
+  branchId       String
+  branch         Branch             @relation(fields: [branchId], references: [id])
+  openedById     String
+  openedBy       User               @relation("OpenedShifts", fields: [openedById], references: [id])
+  closedById     String?
+  closedBy       User?              @relation("ClosedShifts", fields: [closedById], references: [id])
+  status         String             @default("OPEN") // OPEN | CLOSED
+  openingCash    Decimal            @default(0) @db.Decimal(12, 2)
+  expectedCash   Decimal?           @db.Decimal(12, 2)
+  countedCash    Decimal?           @db.Decimal(12, 2)
+  discrepancy    Decimal?           @db.Decimal(12, 2)
+  digitalSummary Json?
+  closingNote    String?
+  openedAt       DateTime           @default(now())
+  closedAt       DateTime?
+  expenses       PettyCashExpense[]
+
+  @@index([branchId, status])
+  @@index([openedAt])
+  @@map("cash_shifts")
+}
+
+model PettyCashExpense {
+  id            String     @id @default(uuid())
+  branchId      String
+  branch        Branch     @relation(fields: [branchId], references: [id])
+  shiftId       String?
+  shift         CashShift? @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  recordedById  String
+  recordedBy    User       @relation("RecordedExpenses", fields: [recordedById], references: [id])
+  category      String
+  amount        Decimal    @db.Decimal(12, 2)
+  paymentSource String     @default("CASH_DRAWER") // CASH_DRAWER | BKASH_MERCHANT | OTHER
+  description   String
+  spentAt       DateTime   @default(now())
+
+  @@index([branchId, spentAt])
+  @@index([shiftId])
+  @@map("petty_cash_expenses")
 }

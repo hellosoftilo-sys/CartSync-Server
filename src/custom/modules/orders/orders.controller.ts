@@ -23,6 +23,7 @@ import {
   QueryOrdersDto,
   UpdateOrderStatusDto,
 } from './dto/orders.dto.js';
+import { CreateOrderExchangeDto } from './dto/create-order-exchange.dto.js';
 import { OrdersService } from './orders.service.js';
 
 @Controller('orders')
@@ -78,5 +79,17 @@ export class OrdersController {
     @CurrentUser() actor: AuthenticatedUser,
   ) {
     return this.ordersService.updateStatus(id, dto, actor.id);
+  }
+
+  @Post(':id/exchange')
+  @RequirePermissions('orders.manage')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Order exchange/return processed successfully')
+  processExchangeOrReturn(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateOrderExchangeDto,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.ordersService.processExchangeOrReturn(id, dto, actor.id);
   }
 }

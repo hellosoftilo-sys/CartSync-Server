@@ -22,6 +22,7 @@ import {
   SplitPaymentEntryDto,
   UpdateOrderStatusDto,
 } from './dto/orders.dto.js';
+import { CreateOrderExchangeDto } from './dto/create-order-exchange.dto.js';
 
 const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   [OrderStatus.PENDING]: [
@@ -36,9 +37,14 @@ const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
     OrderStatus.CANCELLED,
   ],
   [OrderStatus.PACKED]: [OrderStatus.SHIPPED, OrderStatus.CANCELLED],
-  [OrderStatus.SHIPPED]: [OrderStatus.DELIVERED, OrderStatus.RETURNED],
-  [OrderStatus.DELIVERED]: [OrderStatus.RETURNED],
-  [OrderStatus.COMPLETED]: [OrderStatus.RETURNED],
+  [OrderStatus.SHIPPED]: [
+    OrderStatus.DELIVERED,
+    OrderStatus.EXCHANGED,
+    OrderStatus.RETURNED,
+  ],
+  [OrderStatus.DELIVERED]: [OrderStatus.EXCHANGED, OrderStatus.RETURNED],
+  [OrderStatus.COMPLETED]: [OrderStatus.EXCHANGED, OrderStatus.RETURNED],
+  [OrderStatus.EXCHANGED]: [OrderStatus.RETURNED],
   [OrderStatus.CANCELLED]: [],
   [OrderStatus.RETURNED]: [],
 };
@@ -53,6 +59,7 @@ const FULFILLED_STATES = new Set<OrderStatus>([
   OrderStatus.COMPLETED,
   OrderStatus.SHIPPED,
   OrderStatus.DELIVERED,
+  OrderStatus.EXCHANGED,
 ]);
 
 @Injectable()
@@ -620,5 +627,382 @@ export class OrdersService {
       throw new NotFoundException(`Order "${invoiceNo}" not found`);
     }
     return order;
+  }
+
+  /**
+   * Process an atomic item exchange or partial/full return against an existing order:
+   * - Validates returnable quantities (supports cross-branch returns)
+   * - Restocks RESELLABLE items (RETURN_IN) or logs DAMAGED items (DAMAGE, qty 0)
+   * - Deducts replacement garments at the processing branch (EXCHANGE_OUT)
+   * - Settles net price difference (extra payment, customer due reduction, or refund)
+   * - Records an OrderExchange audit entry and updates Order status
+   */
+  async processExchangeOrReturn(
+    orderId: string,
+    dto: CreateOrderExchangeDto,
+    userId?: string,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { items: true, customer: true },
+      });
+      if (!order) {
+        throw new NotFoundException(`Order "${orderId}" not found`);
+      }
+      if (!FULFILLED_STATES.has(order.status)) {
+        throw new BadRequestException(
+          `Order "${order.invoiceNo}" in status ${order.status} cannot be exchanged or returned`,
+        );
+      }
+
+      const branch = await tx.branch.findUnique({
+        where: { id: dto.branchId },
+        select: { id: true, name: true, code: true, isActive: true },
+      });
+      if (!branch || !branch.isActive) {
+        throw new NotFoundException(`Active branch "${dto.branchId}" not found`);
+      }
+
+      // 1. Validate returnable quantities
+      const orderItemMap = new Map(order.items.map((item) => [item.id, item]));
+      const requestedQtyByOrderItem = new Map<string, number>();
+
+      for (const returnItem of dto.returnItems) {
+        const originalItem = orderItemMap.get(returnItem.orderItemId);
+        if (!originalItem) {
+          throw new BadRequestException(
+            `Order item "${returnItem.orderItemId}" does not belong to order "${order.invoiceNo}"`,
+          );
+        }
+        if (originalItem.variantId !== returnItem.variantId) {
+          throw new BadRequestException(
+            `Variant "${returnItem.variantId}" does not match order item "${returnItem.orderItemId}"`,
+          );
+        }
+
+        const nextRequested =
+          (requestedQtyByOrderItem.get(originalItem.id) ?? 0) +
+          returnItem.quantity;
+        const remainingReturnable =
+          originalItem.quantity - originalItem.returnedQty;
+
+        if (nextRequested > remainingReturnable) {
+          throw new BadRequestException(
+            `Cannot return ${nextRequested} unit(s) of "${originalItem.sku}"; only ${remainingReturnable} returnable unit(s) remaining`,
+          );
+        }
+        requestedQtyByOrderItem.set(originalItem.id, nextRequested);
+      }
+
+      // Step A — Restock or Quarantine Returned Garments
+      for (const [orderItemId, qty] of requestedQtyByOrderItem.entries()) {
+        await tx.orderItem.update({
+          where: { id: orderItemId },
+          data: { returnedQty: { increment: qty } },
+        });
+      }
+
+      let returnCredit = 0;
+      const returnedItemsReceipt: Array<{
+        orderItemId: string;
+        variantId: string;
+        productName: string;
+        variantName: string;
+        sku: string;
+        quantity: number;
+        unitPrice: number;
+        lineCredit: number;
+        condition: string;
+        reason?: string;
+      }> = [];
+
+      for (const returnItem of dto.returnItems) {
+        const originalItem = orderItemMap.get(returnItem.orderItemId)!;
+        const unitPrice = Number(originalItem.unitPrice);
+        const lineCredit = this.roundMoney(returnItem.quantity * unitPrice);
+        returnCredit = this.roundMoney(returnCredit + lineCredit);
+
+        if (returnItem.condition === 'RESELLABLE') {
+          const updatedInv = await tx.branchInventory.upsert({
+            where: {
+              branchId_variantId: {
+                branchId: dto.branchId,
+                variantId: returnItem.variantId,
+              },
+            },
+            create: {
+              branchId: dto.branchId,
+              variantId: returnItem.variantId,
+              stockQty: returnItem.quantity,
+              reservedQty: 0,
+            },
+            update: {
+              stockQty: { increment: returnItem.quantity },
+            },
+          });
+
+          await tx.stockLedger.create({
+            data: {
+              branchId: dto.branchId,
+              variantId: returnItem.variantId,
+              type: StockMovementType.RETURN_IN,
+              quantity: returnItem.quantity,
+              balanceAfter: updatedInv.stockQty,
+              referenceId: order.id,
+              note: returnItem.reason
+                ? `Customer exchange/return restock: ${returnItem.reason}`
+                : 'Customer exchange/return restock',
+              createdById: userId,
+            },
+          });
+        } else {
+          const existingInv = await tx.branchInventory.findUnique({
+            where: {
+              branchId_variantId: {
+                branchId: dto.branchId,
+                variantId: returnItem.variantId,
+              },
+            },
+            select: { stockQty: true },
+          });
+
+          await tx.stockLedger.create({
+            data: {
+              branchId: dto.branchId,
+              variantId: returnItem.variantId,
+              type: StockMovementType.DAMAGE,
+              quantity: 0,
+              balanceAfter: existingInv?.stockQty ?? 0,
+              referenceId: order.id,
+              note: returnItem.reason
+                ? `Damaged item returned by customer: ${returnItem.reason}`
+                : 'Damaged item returned by customer',
+              createdById: userId,
+            },
+          });
+        }
+
+        returnedItemsReceipt.push({
+          orderItemId: originalItem.id,
+          variantId: originalItem.variantId,
+          productName: originalItem.productName,
+          variantName: originalItem.variantName,
+          sku: originalItem.sku,
+          quantity: returnItem.quantity,
+          unitPrice,
+          lineCredit,
+          condition: returnItem.condition,
+          reason: returnItem.reason,
+        });
+      }
+
+      // Step B — Deduct Replacement Garments
+      const replacementItems = dto.replacementItems ?? [];
+      let replacementTotal = 0;
+      const replacementItemsReceipt: Array<{
+        variantId: string;
+        productName: string;
+        variantName: string;
+        sku: string;
+        quantity: number;
+        unitPrice: number;
+        lineTotal: number;
+      }> = [];
+
+      if (replacementItems.length > 0) {
+        const replacementVariantIds = [
+          ...new Set(replacementItems.map((r) => r.variantId)),
+        ];
+        const variants = await tx.productVariant.findMany({
+          where: { id: { in: replacementVariantIds } },
+          include: { product: { select: { name: true, isActive: true } } },
+        });
+        const variantMap = new Map(variants.map((v) => [v.id, v]));
+        const replacementQtyByVariant = new Map<string, number>();
+
+        for (const replacement of replacementItems) {
+          const variant = variantMap.get(replacement.variantId);
+          if (!variant || !variant.product.isActive) {
+            throw new NotFoundException(
+              `Active replacement variant "${replacement.variantId}" not found`,
+            );
+          }
+
+          const activePrice = Number(
+            variant.discountPrice ?? variant.sellingPrice,
+          );
+          const lineTotal = this.roundMoney(replacement.quantity * activePrice);
+          replacementTotal = this.roundMoney(replacementTotal + lineTotal);
+
+          replacementQtyByVariant.set(
+            variant.id,
+            (replacementQtyByVariant.get(variant.id) ?? 0) +
+              replacement.quantity,
+          );
+
+          replacementItemsReceipt.push({
+            variantId: variant.id,
+            productName: variant.product.name,
+            variantName: variant.name,
+            sku: variant.sku,
+            quantity: replacement.quantity,
+            unitPrice: activePrice,
+            lineTotal,
+          });
+        }
+
+        for (const [variantId, qty] of replacementQtyByVariant.entries()) {
+          const inv = await tx.branchInventory.findUnique({
+            where: {
+              branchId_variantId: {
+                branchId: dto.branchId,
+                variantId,
+              },
+            },
+          });
+          const availableQty = (inv?.stockQty ?? 0) - (inv?.reservedQty ?? 0);
+          if (!inv || availableQty < qty) {
+            throw new BadRequestException(
+              `Insufficient available stock in branch "${dto.branchId}" for replacement variant "${variantId}" (available: ${availableQty}, requested: ${qty})`,
+            );
+          }
+
+          const updatedInv = await tx.branchInventory.update({
+            where: { id: inv.id },
+            data: { stockQty: { decrement: qty } },
+          });
+
+          await tx.stockLedger.create({
+            data: {
+              branchId: dto.branchId,
+              variantId,
+              type: StockMovementType.EXCHANGE_OUT,
+              quantity: -qty,
+              balanceAfter: updatedInv.stockQty,
+              referenceId: order.id,
+              note: 'Exchange replacement issued',
+              createdById: userId,
+            },
+          });
+        }
+      }
+
+      // Step C — Financial Settlement & Customer Due Adjustment
+      const netDifference = this.roundMoney(replacementTotal - returnCredit);
+      let nextGrandTotal = Number(order.grandTotal);
+      let nextPaidAmount = Number(order.paidAmount);
+      let nextDueAmount = Number(order.dueAmount);
+      let dueAdjusted = 0;
+      let refundAmount = 0;
+
+      if (netDifference > 0) {
+        nextPaidAmount = this.roundMoney(nextPaidAmount + netDifference);
+        nextGrandTotal = this.roundMoney(nextGrandTotal + netDifference);
+      } else if (netDifference < 0) {
+        const credit = Math.abs(netDifference);
+        nextGrandTotal = this.roundMoney(Math.max(0, nextGrandTotal - credit));
+
+        if (order.customer && Number(order.customer.dueBalance) > 0) {
+          dueAdjusted = this.roundMoney(
+            Math.min(Number(order.customer.dueBalance), credit),
+          );
+          await tx.customer.update({
+            where: { id: order.customer.id },
+            data: { dueBalance: { decrement: dueAdjusted } },
+          });
+          nextDueAmount = this.roundMoney(
+            Math.max(0, nextDueAmount - dueAdjusted),
+          );
+          refundAmount = this.roundMoney(credit - dueAdjusted);
+        } else {
+          refundAmount = credit;
+        }
+      }
+
+      // Step D — Update Order Status & Record Exchange Receipt
+      const allItemsReturned = order.items.every(
+        (item) =>
+          item.returnedQty + (requestedQtyByOrderItem.get(item.id) ?? 0) >=
+          item.quantity,
+      );
+      const hasReplacements = replacementItems.length > 0;
+      const nextStatus =
+        allItemsReturned && !hasReplacements
+          ? OrderStatus.RETURNED
+          : OrderStatus.EXCHANGED;
+      const exchangeType = hasReplacements
+        ? 'EXCHANGE'
+        : allItemsReturned
+          ? 'FULL_RETURN'
+          : 'PARTIAL_RETURN';
+
+      const nextPaymentStatus =
+        nextStatus === OrderStatus.RETURNED && refundAmount > 0
+          ? PaymentStatus.REFUNDED
+          : nextDueAmount > 0
+            ? nextPaidAmount > 0
+              ? PaymentStatus.PARTIAL
+              : PaymentStatus.UNPAID
+            : PaymentStatus.PAID;
+
+      const exchangeRecord = await tx.orderExchange.create({
+        data: {
+          orderId: order.id,
+          orderNumber: order.invoiceNo,
+          branchId: dto.branchId,
+          processedById: userId,
+          exchangeType,
+          returnedItems:
+            returnedItemsReceipt as unknown as Prisma.InputJsonValue,
+          replacementItems:
+            replacementItemsReceipt as unknown as Prisma.InputJsonValue,
+          returnCredit,
+          replacementTotal,
+          netPayableOrRefund: netDifference,
+          dueAdjusted,
+          refundAmount,
+          paymentMethod: dto.paymentMethod ?? null,
+          note: dto.note ?? null,
+        },
+      });
+
+      await tx.order.update({
+        where: { id: order.id },
+        data: {
+          status: nextStatus,
+          hasExchanges: true,
+          grandTotal: nextGrandTotal,
+          paidAmount: nextPaidAmount,
+          dueAmount: nextDueAmount,
+          paymentStatus: nextPaymentStatus,
+        },
+      });
+
+      return {
+        exchangeId: exchangeRecord.id,
+        orderId: order.id,
+        invoiceNo: order.invoiceNo,
+        exchangeType,
+        orderStatus: nextStatus,
+        branch: {
+          id: branch.id,
+          name: branch.name,
+          code: branch.code,
+        },
+        returnedItems: returnedItemsReceipt,
+        replacementItems: replacementItemsReceipt,
+        returnCredit,
+        replacementTotal,
+        netPayableOrRefund: netDifference,
+        netPaidAmount: netDifference > 0 ? netDifference : 0,
+        dueAdjusted,
+        refundAmount,
+        paymentMethod: dto.paymentMethod ?? null,
+        processedById: userId ?? null,
+        note: dto.note ?? null,
+        createdAt: exchangeRecord.createdAt,
+      };
+    });
   }
 }
