@@ -1,5 +1,5 @@
 import { PrismaPg } from '@prisma/adapter-pg';
-import * as bcrypt from 'bcrypt';
+import * as bcrypt from 'bcryptjs';
 import { PrismaClient, Role, UserStatus } from '../src/generated/prisma/client.js';
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -11,9 +11,9 @@ const adapter = new PrismaPg({ connectionString: databaseUrl });
 const prisma = new PrismaClient({ adapter });
 
 async function main(): Promise<void> {
-  const email = (process.env.SEED_SUPER_ADMIN_EMAIL ?? 'admin@fde-core.local').toLowerCase().trim();
-  const password = process.env.SEED_SUPER_ADMIN_PASSWORD ?? 'SuperAdmin!123';
-  const name = process.env.SEED_SUPER_ADMIN_NAME ?? 'Super Admin';
+  const email = (process.env.SEED_SUPER_ADMIN_EMAIL ?? 'admin@cartsync.local').toLowerCase().trim();
+  const password = process.env.SEED_SUPER_ADMIN_PASSWORD ?? 'CartSync!123';
+  const name = process.env.SEED_SUPER_ADMIN_NAME ?? 'Owner';
 
   const existing = await prisma.user.findUnique({ where: { email } });
 
