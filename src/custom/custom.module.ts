@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { BranchesModule } from './modules/branches/branches.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
@@ -14,6 +15,7 @@ import { StockTransfersModule } from './modules/stock-transfers/stock-transfers.
  */
 @Module({
   imports: [
+    AnalyticsModule,
     BranchesModule,
     CatalogModule,
     InventoryModule,
@@ -23,6 +25,7 @@ import { StockTransfersModule } from './modules/stock-transfers/stock-transfers.
   ],
   providers: [],
   exports: [
+    AnalyticsModule,
     BranchesModule,
     CatalogModule,
     InventoryModule,
