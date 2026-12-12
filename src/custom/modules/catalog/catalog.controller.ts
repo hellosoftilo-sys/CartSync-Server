@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   HttpStatus,
@@ -157,6 +158,14 @@ export class CatalogController {
     @Body() dto: UpdateProductDto,
   ) {
     return this.catalogService.updateProduct(id, dto);
+  }
+
+  @Delete('products/:id')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @RequirePermissions('catalog.manage')
+  @ResponseMessage('Product deactivated successfully')
+  removeProduct(@Param('id', ParseUUIDPipe) id: string) {
+    return this.catalogService.removeProduct(id);
   }
 
   @Post('products/:id/variants')

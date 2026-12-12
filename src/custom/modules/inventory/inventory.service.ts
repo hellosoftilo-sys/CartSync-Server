@@ -21,6 +21,17 @@ export interface ApplyMovementInput {
   createdById?: string;
 }
 
+const INVENTORY_RELATION_INCLUDE = {
+  branch: { select: { id: true, name: true, code: true, type: true } },
+  variant: {
+    include: {
+      product: {
+        select: { id: true, name: true, slug: true, thumbnailUrl: true },
+      },
+    },
+  },
+} as const;
+
 @Injectable()
 export class InventoryService {
   constructor(private readonly prisma: PrismaService) {}
@@ -184,22 +195,21 @@ export class InventoryService {
 
     const rows = await this.prisma.branchInventory.findMany({
       where,
-      include: {
-        branch: { select: { id: true, name: true, code: true, type: true } },
-        variant: {
-          include: {
-            product: { select: { id: true, name: true, slug: true } },
-          },
-        },
-      },
+      include: INVENTORY_RELATION_INCLUDE,
       orderBy: { updatedAt: 'desc' },
     });
 
-    const enriched = rows.map((row) => ({
-      ...row,
-      availableQty: row.stockQty - row.reservedQty,
-      isLowStock: row.stockQty - row.reservedQty <= row.lowStockAlert,
-    }));
+    const enriched = rows.map((row) => {
+      const stockQty = Number(row.stockQty);
+      const reservedQty = Number(row.reservedQty);
+      return {
+        ...row,
+        stockQty,
+        reservedQty,
+        availableQty: stockQty - reservedQty,
+        isLowStock: stockQty <= row.lowStockAlert,
+      };
+    });
 
     const filtered = lowStockOnly
       ? enriched.filter((item) => item.isLowStock)
@@ -292,17 +302,7 @@ export class InventoryService {
         where,
         skip: (page - 1) * limit,
         take: limit,
-        include: {
-          branch: { select: { id: true, name: true, code: true } },
-          variant: {
-            select: {
-              id: true,
-              sku: true,
-              name: true,
-              product: { select: { id: true, name: true } },
-            },
-          },
-        },
+        include: INVENTORY_RELATION_INCLUDE,
         orderBy: { createdAt: 'desc' },
       }),
       this.prisma.stockLedger.count({ where }),

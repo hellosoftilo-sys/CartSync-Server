@@ -250,7 +250,13 @@ export class CatalogService {
         include: {
           category: { select: { id: true, name: true, slug: true } },
           brand: { select: { id: true, name: true, slug: true } },
-          variants: true,
+          variants: {
+            include: {
+              inventories: {
+                select: { branchId: true, stockQty: true, reservedQty: true },
+              },
+            },
+          },
         },
         orderBy: { createdAt: 'desc' },
       }),
@@ -331,6 +337,14 @@ export class CatalogService {
         isActive: dto.isActive,
       },
       include: { category: true, brand: true, variants: true },
+    });
+  }
+
+  async removeProduct(id: string) {
+    await this.findOneProduct(id);
+    return this.prisma.product.update({
+      where: { id },
+      data: { isActive: false, isOnlineVisible: false },
     });
   }
 

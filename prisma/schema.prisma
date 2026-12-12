@@ -241,6 +241,7 @@ model Branch {
   outgoingTransfers   StockTransfer[] @relation("FromBranch")
   incomingTransfers   StockTransfer[] @relation("ToBranch")
   users               User[]
+  orders              Order[]
 
   @@map("branches")
 }
@@ -306,6 +307,7 @@ model ProductVariant {
   inventories   BranchInventory[]
   stockLedgers  StockLedger[]
   transferItems StockTransferItem[]
+  orderItems    OrderItem[]
   createdAt     DateTime            @default(now())
   updatedAt     DateTime            @updatedAt
 
@@ -374,4 +376,108 @@ model StockTransferItem {
   quantity   Int
 
   @@map("stock_transfer_items")
+}
+
+// =============================================================================
+// Phase 2: Unified Omnichannel Order Engine & Customer CRM / Due Ledger
+// =============================================================================
+
+enum SalesChannel {
+  POS
+  ONLINE
+}
+
+enum OrderStatus {
+  PENDING       // Online order awaiting confirmation (stock reserved)
+  CONFIRMED     // Online order confirmed (stock reserved)
+  PACKED        // Packed for courier (stock reserved)
+  SHIPPED       // Handed to courier (stock deducted)
+  DELIVERED     // Online order delivered
+  COMPLETED     // Instant POS counter sale (stock deducted immediately)
+  CANCELLED     // Cancelled (reserved stock released)
+  RETURNED      // Returned after fulfillment (stock restocked)
+}
+
+enum PaymentMethod {
+  CASH
+  BKASH
+  NAGAD
+  CARD
+  COD
+  DUE
+  SPLIT
+}
+
+enum PaymentStatus {
+  PAID
+  PARTIAL
+  UNPAID
+  REFUNDED
+}
+
+model Customer {
+  id           String   @id @default(uuid())
+  name         String
+  phone        String   @unique // Primary lookup key across POS & E-Commerce
+  email        String?
+  address      String?
+  dueBalance   Decimal  @default(0) @db.Decimal(12, 2) // Customer credit/due ledger
+  loyaltyPts   Int      @default(0)
+  orders       Order[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([phone])
+  @@map("customers")
+}
+
+model Order {
+  id             String         @id @default(uuid())
+  invoiceNo      String         @unique // e.g. "INV-202612-0001"
+  channel        SalesChannel   @default(POS)
+  status         OrderStatus    @default(COMPLETED)
+  branchId       String
+  branch         Branch         @relation(fields: [branchId], references: [id])
+  customerId     String?
+  customer       Customer?      @relation(fields: [customerId], references: [id])
+  subtotal       Decimal        @db.Decimal(12, 2)
+  discountAmount Decimal        @default(0) @db.Decimal(12, 2)
+  taxAmount      Decimal        @default(0) @db.Decimal(12, 2)
+  deliveryCharge Decimal        @default(0) @db.Decimal(12, 2)
+  grandTotal     Decimal        @db.Decimal(12, 2)
+  paidAmount     Decimal        @default(0) @db.Decimal(12, 2)
+  changeAmount   Decimal        @default(0) @db.Decimal(12, 2)
+  dueAmount      Decimal        @default(0) @db.Decimal(12, 2)
+  paymentMethod  PaymentMethod  @default(CASH)
+  paymentStatus  PaymentStatus  @default(PAID)
+  paymentDetails Json?          // e.g. [{ method: "CASH", amount: 500 }, { method: "BKASH", amount: 700, trxId: "..." }]
+  shippingInfo   Json?          // For ONLINE channel: { recipientName, phone, address, city, courierNote }
+  note           String?
+  items          OrderItem[]
+  createdById    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([branchId, channel, createdAt])
+  @@index([status])
+  @@index([invoiceNo])
+  @@map("orders")
+}
+
+model OrderItem {
+  id           String         @id @default(uuid())
+  orderId      String
+  order        Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variantId    String
+  variant      ProductVariant @relation(fields: [variantId], references: [id])
+  productName  String         // Snapshot at time of sale
+  variantName  String
+  sku          String
+  quantity     Int
+  unitCost     Decimal        @db.Decimal(12, 2) // Snapshot of costPrice for accurate historical profit analytics
+  unitPrice    Decimal        @db.Decimal(12, 2)
+  discount     Decimal        @default(0) @db.Decimal(12, 2)
+  totalPrice   Decimal        @db.Decimal(12, 2)
+
+  @@map("order_items")
 }
