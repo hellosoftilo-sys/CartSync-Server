@@ -2,16 +2,24 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import * as bcrypt from 'bcryptjs';
+import type { ConfigType } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
-import { Prisma, Role, UserStatus } from '../../../generated/prisma/client.js';
+import { appConfig } from '../../../config/app.config.js';
+import {
+  NotificationChannel,
+  Prisma,
+  Role,
+  UserStatus,
+} from '../../../generated/prisma/client.js';
 import type { AuthenticatedUser } from '../../common/decorators/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { EmailService } from '../../utils/email.utils.js';
 import type { SafeUser } from '../auth/auth.service.js';
+import { NotificationService } from '../notifications/services/notification.service.js';
 import type {
   InviteUserDto,
   QueryUsersDto,
@@ -21,7 +29,13 @@ import type {
   UpdateUserStatusDto,
 } from './dto/users.dto.js';
 
-const BCRYPT_ROUNDS = 12;
+const INVITE_TOKEN_TTL_HOURS = 48;
+
+export interface InviteDispatchResult {
+  user: SafeUser;
+  emailSent: boolean;
+  warning?: string;
+}
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -38,9 +52,13 @@ const SAFE_USER_SELECT = {
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
-    private readonly emailService: EmailService,
+    private readonly notificationService: NotificationService,
+    @Inject(appConfig.KEY)
+    private readonly config: ConfigType<typeof appConfig>,
   ) {}
 
   async findAll(query: QueryUsersDto): Promise<{
@@ -110,7 +128,10 @@ export class UsersService {
     });
   }
 
-  async invite(dto: InviteUserDto, actor: AuthenticatedUser): Promise<SafeUser> {
+  async invite(
+    dto: InviteUserDto,
+    actor: AuthenticatedUser,
+  ): Promise<InviteDispatchResult> {
     const targetRole = dto.role ?? Role.USER;
     if (targetRole === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
       throw new ForbiddenException('Only SUPER_ADMIN can create SUPER_ADMIN accounts');
@@ -122,28 +143,47 @@ export class UsersService {
       throw new ConflictException('A user with this email already exists');
     }
 
-    const temporaryPassword = this.generateTempPassword();
-    const passwordHash = await bcrypt.hash(temporaryPassword, BCRYPT_ROUNDS);
+    const { inviteToken, inviteExpiresAt } = this.generateInviteToken();
 
     const user = await this.prisma.user.create({
       data: {
         email,
         name: dto.name.trim(),
-        passwordHash,
+        passwordHash: null,
         role: targetRole,
-        status: UserStatus.ACTIVE,
-        mustChangePassword: true,
+        status: UserStatus.PENDING,
+        mustChangePassword: false,
+        inviteToken,
+        inviteExpiresAt,
       },
       select: SAFE_USER_SELECT,
     });
 
-    await this.emailService.sendInviteEmail({
-      to: user.email,
-      name: user.name,
-      temporaryPassword,
+    return this.dispatchInviteEmail(user, inviteToken);
+  }
+
+  async resendInvite(id: string): Promise<InviteDispatchResult> {
+    const existing = await this.prisma.user.findUnique({ where: { id } });
+    if (!existing) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (existing.status !== UserStatus.PENDING) {
+      throw new BadRequestException('Only pending users can be re-invited');
+    }
+
+    const { inviteToken, inviteExpiresAt } = this.generateInviteToken();
+
+    const user = await this.prisma.user.update({
+      where: { id },
+      data: {
+        inviteToken,
+        inviteExpiresAt,
+      },
+      select: SAFE_USER_SELECT,
     });
 
-    return user;
+    return this.dispatchInviteEmail(user, inviteToken);
   }
 
   async updateRole(
@@ -225,7 +265,50 @@ export class UsersService {
     await this.prisma.user.delete({ where: { id } });
   }
 
-  private generateTempPassword(): string {
-    return randomBytes(9).toString('base64url');
+  private generateInviteToken(): {
+    inviteToken: string;
+    inviteExpiresAt: Date;
+  } {
+    return {
+      inviteToken: randomBytes(32).toString('hex'),
+      inviteExpiresAt: new Date(
+        Date.now() + INVITE_TOKEN_TTL_HOURS * 60 * 60_000,
+      ),
+    };
+  }
+
+  private async dispatchInviteEmail(
+    user: SafeUser,
+    inviteToken: string,
+  ): Promise<InviteDispatchResult> {
+    const frontendBaseUrl = this.config.frontendUrl.replace(/\/+$/, '');
+    const acceptInviteUrl = `${frontendBaseUrl}/accept-invite?token=${encodeURIComponent(inviteToken)}`;
+
+    const dispatchResult = await this.notificationService.dispatch({
+      userId: user.id,
+      toEmail: user.email,
+      title: `You've been invited to ${this.config.appName}`,
+      message: `Hi ${user.name}, an administrator has invited you to join ${this.config.appName}. Use the link below to set your password and activate your account within ${INVITE_TOKEN_TTL_HOURS} hours.`,
+      type: 'INFO',
+      link: acceptInviteUrl,
+      channels: [NotificationChannel.EMAIL],
+      eventKey: 'USER_INVITED',
+      variables: {
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        setupUrl: acceptInviteUrl,
+        acceptInviteUrl,
+        expiresInHours: INVITE_TOKEN_TTL_HOURS,
+      },
+    });
+
+    if (!dispatchResult.emailSent) {
+      const warning = `Invitation email could not be delivered to ${user.email}. Please check SMTP configuration and resend the invite.`;
+      this.logger.warn(warning);
+      return { user, emailSent: false, warning };
+    }
+
+    return { user, emailSent: true };
   }
 }

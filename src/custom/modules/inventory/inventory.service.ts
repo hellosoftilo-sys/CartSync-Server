@@ -3,8 +3,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, StockMovementType } from '../../../generated/prisma/client.js';
+import {
+  Prisma,
+  Role,
+  StockMovementType,
+} from '../../../generated/prisma/client.js';
+import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
+import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
 import {
   QueryInventoryDto,
   QueryStockLedgerDto,
@@ -34,7 +40,18 @@ const INVENTORY_RELATION_INCLUDE = {
 
 @Injectable()
 export class InventoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly permissionsService: PermissionsService,
+  ) {}
+
+  private async canViewCostPrice(user?: AuthenticatedUser): Promise<boolean> {
+    if (!user) return false;
+    if (user.role === Role.SUPER_ADMIN) return true;
+    return this.permissionsService.hasAllPermissions(user.id, [
+      'products.view_cost',
+    ]);
+  }
 
   /**
    * Apply a single stock movement inside an existing Prisma transaction,
@@ -180,7 +197,7 @@ export class InventoryService {
     );
   }
 
-  async findAllInventory(query: QueryInventoryDto) {
+  async findAllInventory(query: QueryInventoryDto, user?: AuthenticatedUser) {
     const { page, limit, search, branchId, variantId, lowStockOnly } = query;
     const where: Prisma.BranchInventoryWhereInput = {};
 
@@ -218,9 +235,19 @@ export class InventoryService {
       ? enriched.filter((item) => item.isLowStock)
       : enriched;
 
+    const canViewCost = await this.canViewCostPrice(user);
+
     const total = filtered.length;
     const start = (page - 1) * limit;
-    const data = filtered.slice(start, start + limit);
+    const data = filtered.slice(start, start + limit).map((row) => {
+      if (canViewCost || !row.variant) return row;
+      const sanitizedVariant = { ...row.variant } as { costPrice?: unknown };
+      delete sanitizedVariant.costPrice;
+      return {
+        ...row,
+        variant: sanitizedVariant,
+      };
+    });
 
     return {
       data,

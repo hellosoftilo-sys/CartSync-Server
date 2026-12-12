@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { StockMovementType } from '../../../generated/prisma/client.js';
+import { Role, StockMovementType, UserStatus } from '../../../generated/prisma/client.js';
 import { InventoryService } from './inventory.service.js';
 
 function makeTxMock(initial: { stockQty: number; reservedQty: number }) {
@@ -42,7 +42,7 @@ function makeTxMock(initial: { stockQty: number; reservedQty: number }) {
 
 describe('InventoryService', () => {
   it('handles PURCHASE, ONLINE_RESERVE, ONLINE_FULFILL, and POS_SALE atomically', async () => {
-    const service = new InventoryService({} as never);
+    const service = new InventoryService({} as never, {} as never);
     const { tx, getState } = makeTxMock({ stockQty: 0, reservedQty: 0 });
 
     await service.applyMovementInTx(tx as never, {
@@ -72,7 +72,7 @@ describe('InventoryService', () => {
   });
 
   it('rejects POS_SALE when available stock is insufficient', async () => {
-    const service = new InventoryService({} as never);
+    const service = new InventoryService({} as never, {} as never);
     const { tx } = makeTxMock({ stockQty: 5, reservedQty: 3 });
 
     await expect(
@@ -109,10 +109,57 @@ describe('InventoryService', () => {
         ]),
       },
     };
-    const service = new InventoryService(prisma as never);
+    const service = new InventoryService(prisma as never, {} as never);
 
     const result = await service.getOnlineAvailableStock('var-1');
     expect(result.totalOnlineAvailable).toBe(10);
     expect(result.branches).toHaveLength(2);
+  });
+
+  it('strips costPrice from variant in findAllInventory when user lacks products.view_cost', async () => {
+    const prisma = {
+      branchInventory: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'inv-1',
+            branchId: 'b-1',
+            variantId: 'var-1',
+            stockQty: 10,
+            reservedQty: 2,
+            lowStockAlert: 5,
+            variant: {
+              id: 'var-1',
+              sku: 'SKU-1',
+              costPrice: 450,
+              sellingPrice: 950,
+            },
+          },
+        ]),
+      },
+    };
+    const permissionsService = {
+      hasAllPermissions: vi.fn().mockResolvedValue(false),
+    };
+    const service = new InventoryService(
+      prisma as never,
+      permissionsService as never,
+    );
+
+    const salesmanUser = {
+      id: 'user-salesman',
+      email: 'salesman@cartsync.local',
+      name: 'POS Cashier',
+      role: Role.USER,
+      customRoleId: 'role-salesman',
+      status: UserStatus.ACTIVE,
+      mustChangePassword: false,
+    };
+
+    const result = await service.findAllInventory(
+      { page: 1, limit: 20 },
+      salesmanUser,
+    );
+    expect(result.data[0].variant.costPrice).toBeUndefined();
+    expect('costPrice' in result.data[0].variant).toBe(false);
   });
 });

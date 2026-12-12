@@ -88,6 +88,12 @@ export class JwtAuthGuard implements CanActivate {
       throw new UnauthorizedException('User account is inactive');
     }
 
+    if (user.status === UserStatus.PENDING) {
+      throw new UnauthorizedException(
+        'User account is pending invitation acceptance',
+      );
+    }
+
     request.user = user;
     return true;
   }

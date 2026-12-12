@@ -16,6 +16,7 @@ import type { JwtPayload } from '../../common/guards/jwt-auth.guard.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { EmailService } from '../../utils/email.utils.js';
 import type {
+  AcceptInviteDto,
   ChangePasswordDto,
   ForgotPasswordDto,
   LoginDto,
@@ -81,7 +82,17 @@ export class AuthService {
       user?.passwordHash ?? DUMMY_PASSWORD_HASH,
     );
 
-    if (!user || !isPasswordValid) {
+    if (!user) {
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (user.status === UserStatus.PENDING) {
+      throw new UnauthorizedException(
+        'Your account is pending invitation acceptance. Please check your email to activate your account.',
+      );
+    }
+
+    if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid email or password');
     }
 
@@ -217,7 +228,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });
-    if (!user) {
+    if (!user || !user.passwordHash) {
       throw new UnauthorizedException('User not found');
     }
 
@@ -296,6 +307,45 @@ export class AuthService {
         refreshTokenHash: null,
       },
     });
+  }
+
+  async acceptInvite(
+    dto: AcceptInviteDto,
+  ): Promise<{ user: SafeUser; tokens: AuthTokens }> {
+    const user = await this.prisma.user.findFirst({
+      where: {
+        inviteToken: dto.token,
+        inviteExpiresAt: { gt: new Date() },
+        status: UserStatus.PENDING,
+      },
+    });
+
+    if (!user) {
+      throw new BadRequestException('Invalid or expired invitation token');
+    }
+
+    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const updatedUser = await this.prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        status: UserStatus.ACTIVE,
+        mustChangePassword: false,
+        inviteToken: null,
+        inviteExpiresAt: null,
+        lastLoginAt: new Date(),
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
+      },
+      select: SAFE_USER_SELECT,
+    });
+
+    const tokens = await this.issueAndPersistTokens(
+      updatedUser.id,
+      updatedUser.email,
+      updatedUser.role,
+    );
+
+    return { user: updatedUser, tokens };
   }
 
   private async issueAndPersistTokens(

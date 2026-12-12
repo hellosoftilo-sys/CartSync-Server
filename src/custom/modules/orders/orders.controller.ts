@@ -38,7 +38,7 @@ export class OrdersController {
     @Body() dto: PosCheckoutDto,
     @CurrentUser() actor: AuthenticatedUser,
   ) {
-    return this.ordersService.posCheckout(dto, actor.id);
+    return this.ordersService.posCheckout(dto, actor);
   }
 
   @Public()

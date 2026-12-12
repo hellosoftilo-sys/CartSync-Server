@@ -4,8 +4,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma/client.js';
+import { Prisma, Role } from '../../../generated/prisma/client.js';
+import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
+import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
 import { toSlug } from '../../common/utils/slug.util.js';
 import {
   CreateBrandDto,
@@ -22,7 +24,28 @@ import { generateUniqueBarcode } from './utils/barcode.util.js';
 
 @Injectable()
 export class CatalogService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly permissionsService: PermissionsService,
+  ) {}
+
+  private async canViewCostPrice(user?: AuthenticatedUser): Promise<boolean> {
+    if (!user) return false;
+    if (user.role === Role.SUPER_ADMIN) return true;
+    return this.permissionsService.hasAllPermissions(user.id, [
+      'products.view_cost',
+    ]);
+  }
+
+  private sanitizeVariantCostPrice<T extends { costPrice?: unknown }>(
+    variant: T,
+    canViewCost: boolean,
+  ): T {
+    if (canViewCost) return variant;
+    const sanitized = { ...variant };
+    delete sanitized.costPrice;
+    return sanitized;
+  }
 
   // =========================================================================
   // Categories
@@ -209,7 +232,7 @@ export class CatalogService {
     });
   }
 
-  async findAllProducts(query: QueryProductsDto) {
+  async findAllProducts(query: QueryProductsDto, user?: AuthenticatedUser) {
     const {
       page,
       limit,
@@ -263,8 +286,16 @@ export class CatalogService {
       this.prisma.product.count({ where }),
     ]);
 
+    const canViewCost = await this.canViewCostPrice(user);
+    const sanitizedData = data.map((product) => ({
+      ...product,
+      variants: product.variants.map((variant) =>
+        this.sanitizeVariantCostPrice(variant, canViewCost),
+      ),
+    }));
+
     return {
-      data,
+      data: sanitizedData,
       meta: {
         page,
         limit,
@@ -274,7 +305,7 @@ export class CatalogService {
     };
   }
 
-  async findOneProduct(id: string) {
+  async findOneProduct(id: string, user?: AuthenticatedUser) {
     const product = await this.prisma.product.findUnique({
       where: { id },
       include: {
@@ -302,7 +333,13 @@ export class CatalogService {
     if (!product) {
       throw new NotFoundException(`Product "${id}" not found`);
     }
-    return product;
+    const canViewCost = await this.canViewCostPrice(user);
+    return {
+      ...product,
+      variants: product.variants.map((variant) =>
+        this.sanitizeVariantCostPrice(variant, canViewCost),
+      ),
+    };
   }
 
   async updateProduct(id: string, dto: UpdateProductDto) {
@@ -417,7 +454,7 @@ export class CatalogService {
     });
   }
 
-  async findVariantByCode(code: string) {
+  async findVariantByCode(code: string, user?: AuthenticatedUser) {
     const normalized = code.trim();
     const variant = await this.prisma.productVariant.findFirst({
       where: { OR: [{ barcode: normalized }, { sku: normalized }] },
@@ -441,7 +478,8 @@ export class CatalogService {
     if (!variant) {
       throw new NotFoundException(`Variant with code "${normalized}" not found`);
     }
-    return variant;
+    const canViewCost = await this.canViewCostPrice(user);
+    return this.sanitizeVariantCostPrice(variant, canViewCost);
   }
 
   // =========================================================================

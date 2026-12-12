@@ -1,11 +1,13 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
 import {
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
+  Role,
   SalesChannel,
   StockMovementType,
+  UserStatus,
 } from '../../../generated/prisma/client.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { OrdersService } from './orders.service.js';
@@ -55,6 +57,7 @@ describe('OrdersService', () => {
       prisma as never,
       { applyMovementInTx } as never,
       customersService,
+      { hasAllPermissions: vi.fn().mockResolvedValue(true) } as never,
     );
 
     const result = await service.posCheckout(
@@ -576,6 +579,7 @@ describe('OrdersService', () => {
       prisma as never,
       {} as never,
       {} as never,
+      {} as never,
     );
 
     await expect(
@@ -595,5 +599,48 @@ describe('OrdersService', () => {
         'cashier-1',
       ),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('throws 403 Forbidden when a user without pos.apply_discount attempts a manual POS cart discount', async () => {
+    const prisma = {
+      $transaction: vi.fn(),
+    };
+    const permissionsService = {
+      hasAllPermissions: vi.fn().mockResolvedValue(false),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      permissionsService as never,
+    );
+
+    await expect(
+      service.posCheckout(
+        {
+          branchId: 'b-1',
+          items: [{ variantId: 'var-1', quantity: 1 }],
+          discountAmount: 100,
+        },
+        {
+          id: 'user-salesman',
+          email: 'salesman@cartsync.local',
+          name: 'POS Cashier',
+          role: Role.USER,
+          customRoleId: 'role-salesman',
+          status: UserStatus.ACTIVE,
+          mustChangePassword: false,
+        },
+      ),
+    ).rejects.toThrow(
+      new ForbiddenException(
+        'You do not have permission to apply manual discounts',
+      ),
+    );
+    expect(permissionsService.hasAllPermissions).toHaveBeenCalledWith(
+      'user-salesman',
+      ['pos.apply_discount'],
+    );
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

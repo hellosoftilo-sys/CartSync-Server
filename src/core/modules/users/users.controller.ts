@@ -72,6 +72,14 @@ export class UsersController {
     return this.usersService.invite(dto, actor);
   }
 
+  @Post(':id/resend-invite')
+  @Roles(Role.SUPER_ADMIN, Role.ADMIN)
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Invitation resent successfully')
+  async resendInvite(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.resendInvite(id);
+  }
+
   @Patch(':id/role')
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @ResponseMessage('User role updated successfully')

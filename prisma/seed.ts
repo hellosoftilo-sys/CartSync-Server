@@ -18,6 +18,247 @@ const prisma = new PrismaClient({ adapter });
 
 const SIZES = ['S', 'M', 'L', 'XL'] as const;
 
+interface SeedPermissionDef {
+  key: string;
+  module: string;
+  label: string;
+  description: string;
+}
+
+const CORE_PERMISSIONS: SeedPermissionDef[] = [
+  // Granular retail security permissions
+  {
+    key: 'products.view_cost',
+    module: 'Products',
+    label: 'View Cost Price',
+    description: 'View garment purchase/cost prices (costPrice)',
+  },
+  {
+    key: 'analytics.view_profit',
+    module: 'Analytics',
+    label: 'View Profit Analytics',
+    description: 'View gross profit & profit margin analytics',
+  },
+  {
+    key: 'pos.apply_discount',
+    module: 'Pos',
+    label: 'Apply POS Discount',
+    description: 'Apply manual cart-level discounts at POS',
+  },
+  // Operational & management permissions
+  {
+    key: 'pos.checkout',
+    module: 'Pos',
+    label: 'POS Checkout',
+    description: 'Process POS sales and cash shifts',
+  },
+  {
+    key: 'orders.view',
+    module: 'Orders',
+    label: 'View Orders',
+    description: 'View orders and invoices',
+  },
+  {
+    key: 'orders.manage',
+    module: 'Orders',
+    label: 'Manage Orders',
+    description: 'Update order status, process exchanges and returns',
+  },
+  {
+    key: 'products.view',
+    module: 'Products',
+    label: 'View Products',
+    description: 'View product catalog and variants',
+  },
+  {
+    key: 'products.manage',
+    module: 'Products',
+    label: 'Manage Products',
+    description: 'Create, update, and deactivate products and variants',
+  },
+  {
+    key: 'catalog.view',
+    module: 'Catalog',
+    label: 'View Catalog',
+    description: 'View catalog categories, brands, products, and variants',
+  },
+  {
+    key: 'catalog.manage',
+    module: 'Catalog',
+    label: 'Manage Catalog',
+    description: 'Create, update, and manage catalog items',
+  },
+  {
+    key: 'inventory.view',
+    module: 'Inventory',
+    label: 'View Inventory',
+    description: 'View branch stock levels and stock ledger',
+  },
+  {
+    key: 'inventory.adjust',
+    module: 'Inventory',
+    label: 'Adjust Inventory',
+    description: 'Record stock movements and update low stock alerts',
+  },
+  {
+    key: 'customers.view',
+    module: 'Customers',
+    label: 'View Customers',
+    description: 'View customer profiles and due balances',
+  },
+  {
+    key: 'customers.manage',
+    module: 'Customers',
+    label: 'Manage Customers',
+    description: 'Create and update customer profiles',
+  },
+  {
+    key: 'branches.view',
+    module: 'Branches',
+    label: 'View Branches',
+    description: 'View store and warehouse branches',
+  },
+  {
+    key: 'branches.manage',
+    module: 'Branches',
+    label: 'Manage Branches',
+    description: 'Create, update, and delete branches',
+  },
+  {
+    key: 'transfers.view',
+    module: 'Transfers',
+    label: 'View Transfers',
+    description: 'View inter-branch stock transfers',
+  },
+  {
+    key: 'transfers.create',
+    module: 'Transfers',
+    label: 'Create Transfers',
+    description: 'Create inter-branch stock transfers',
+  },
+  {
+    key: 'transfers.manage',
+    module: 'Transfers',
+    label: 'Manage Transfers',
+    description: 'Approve, dispatch, and receive stock transfers',
+  },
+  {
+    key: 'users.manage',
+    module: 'Users',
+    label: 'Manage Users',
+    description: 'Create, update, and assign roles to staff users',
+  },
+  {
+    key: 'system.manage',
+    module: 'System',
+    label: 'Manage System',
+    description: 'Manage system health, backups, and settings',
+  },
+];
+
+const SALESMAN_PERMISSION_KEYS = [
+  'pos.checkout',
+  'orders.view',
+  'products.view',
+  'catalog.view',
+  'inventory.view',
+  'customers.view',
+  'customers.manage',
+] as const;
+
+async function seedPermissionsAndRoles(): Promise<void> {
+  const permissionIdByKey = new Map<string, string>();
+
+  for (const perm of CORE_PERMISSIONS) {
+    const record = await prisma.permission.upsert({
+      where: { key: perm.key },
+      update: {
+        module: perm.module,
+        label: perm.label,
+        description: perm.description,
+      },
+      create: {
+        key: perm.key,
+        module: perm.module,
+        label: perm.label,
+        description: perm.description,
+      },
+    });
+    permissionIdByKey.set(perm.key, record.id);
+  }
+
+  const allPermissionIds = [...permissionIdByKey.values()];
+
+  for (const adminRole of [
+    {
+      name: 'OWNER',
+      slug: 'owner',
+      description: 'Store owner with full access including cost prices and profit analytics',
+    },
+    {
+      name: 'ADMIN',
+      slug: 'admin',
+      description: 'Store administrator with full operational and financial permissions',
+    },
+  ]) {
+    const role = await prisma.customRole.upsert({
+      where: { slug: adminRole.slug },
+      update: {
+        name: adminRole.name,
+        description: adminRole.description,
+        isSystem: true,
+      },
+      create: {
+        name: adminRole.name,
+        slug: adminRole.slug,
+        description: adminRole.description,
+        isSystem: true,
+      },
+    });
+
+    await prisma.rolePermission.createMany({
+      data: allPermissionIds.map((permissionId) => ({
+        roleId: role.id,
+        permissionId,
+      })),
+      skipDuplicates: true,
+    });
+  }
+
+  const existingSalesman = await prisma.customRole.findUnique({
+    where: { slug: 'salesman' },
+  });
+
+  if (!existingSalesman) {
+    const salesmanRole = await prisma.customRole.create({
+      data: {
+        name: 'SALESMAN',
+        slug: 'salesman',
+        description:
+          'POS Cashier / Salesman with operational counter permissions only (no cost price, profit, or manual discount access)',
+        isSystem: true,
+      },
+    });
+
+    const salesmanPermissionIds = SALESMAN_PERMISSION_KEYS.map((key) =>
+      permissionIdByKey.get(key),
+    ).filter((id): id is string => Boolean(id));
+
+    await prisma.rolePermission.createMany({
+      data: salesmanPermissionIds.map((permissionId) => ({
+        roleId: salesmanRole.id,
+        permissionId,
+      })),
+      skipDuplicates: true,
+    });
+    console.log('Seeded default SALESMAN role with operational permissions.');
+  } else {
+    console.log('SALESMAN role already exists.');
+  }
+
+  console.log(`Seeded ${CORE_PERMISSIONS.length} core permissions and system roles.`);
+}
+
 async function seedSuperAdmin(): Promise<void> {
   const email = (
     process.env.SEED_SUPER_ADMIN_EMAIL ?? 'admin@cartsync.local'
@@ -249,8 +490,55 @@ async function seedCatalogAndInventory(
   console.log('Seeded 3 apparel products (12 size variants) and branch inventory');
 }
 
+async function seedEmailTemplates(): Promise<void> {
+  await prisma.emailTemplate.upsert({
+    where: { eventKey: 'USER_INVITED' },
+    update: {},
+    create: {
+      eventKey: 'USER_INVITED',
+      name: 'User Invited (Account Setup)',
+      subject: "You've been invited to {{appName}}",
+      bodyHtml: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #111827;">
+          <h2 style="margin-bottom: 16px;">Welcome to {{appName}}</h2>
+          <p>Hi {{name}},</p>
+          <p>An administrator has invited you to join <strong>{{appName}}</strong> as <strong>{{role}}</strong>. Click the button below to set your password and complete your account setup:</p>
+          <p style="margin: 24px 0;">
+            <a href="{{setupUrl}}" style="display: inline-block; background: #111827; color: #ffffff; padding: 12px 20px; border-radius: 6px; text-decoration: none; font-weight: 600;">
+              Set Password &amp; Activate Account
+            </a>
+          </p>
+          <p style="color: #4b5563; font-size: 13px;">
+            This invitation link expires in {{expiresInHours}} hours.
+          </p>
+          <p style="color: #6b7280; font-size: 12px; margin-top: 24px;">
+            If you did not expect this invitation, you can safely ignore this email.
+          </p>
+        </div>
+      `.trim(),
+      variables: [
+        'name',
+        'email',
+        'role',
+        'appName',
+        'setupUrl',
+        'link',
+        'expiresInHours',
+      ],
+      isActive: true,
+      recipientEmails: [],
+      ccEmails: [],
+      bccEmails: [],
+    },
+  });
+
+  console.log('Seeded email template: USER_INVITED');
+}
+
 async function main(): Promise<void> {
+  await seedPermissionsAndRoles();
   await seedSuperAdmin();
+  await seedEmailTemplates();
   const { hq, wh } = await seedBranches();
   const categories = await seedCategories();
   await seedCatalogAndInventory(hq.id, wh.id, categories);

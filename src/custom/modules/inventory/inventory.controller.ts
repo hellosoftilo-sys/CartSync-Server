@@ -34,8 +34,11 @@ export class InventoryController {
   @Get()
   @RequirePermissions('inventory.view')
   @ResponseMessage('Inventory fetched successfully')
-  findAll(@Query() query: QueryInventoryDto) {
-    return this.inventoryService.findAllInventory(query);
+  findAll(
+    @Query() query: QueryInventoryDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.inventoryService.findAllInventory(query, user);
   }
 
   @Get('ledger')

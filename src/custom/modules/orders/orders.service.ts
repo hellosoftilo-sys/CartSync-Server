@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,10 +9,13 @@ import {
   PaymentMethod,
   PaymentStatus,
   Prisma,
+  Role,
   SalesChannel,
   StockMovementType,
 } from '../../../generated/prisma/client.js';
+import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
+import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import {
@@ -68,6 +72,7 @@ export class OrdersService {
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
     private readonly customersService: CustomersService,
+    private readonly permissionsService: PermissionsService,
   ) {}
 
   private roundMoney(value: number): number {
@@ -197,7 +202,32 @@ export class OrdersService {
    * - Deducts branch inventory via StockMovementType.POS_SALE
    * - Updates Customer.dueBalance when dueAmount > 0
    */
-  async posCheckout(dto: PosCheckoutDto, actorId?: string) {
+  async posCheckout(
+    dto: PosCheckoutDto,
+    actorOrId?: AuthenticatedUser | string,
+  ) {
+    const actorId = typeof actorOrId === 'string' ? actorOrId : actorOrId?.id;
+    const actorRole =
+      typeof actorOrId === 'string' ? undefined : actorOrId?.role;
+
+    const hasManualDiscount =
+      (dto.discountAmount ?? 0) > 0 ||
+      ((dto as { discountPercent?: number }).discountPercent ?? 0) > 0 ||
+      dto.items.some((item) => (item.discount ?? 0) > 0);
+
+    if (hasManualDiscount && actorRole !== Role.SUPER_ADMIN) {
+      const canApplyDiscount = actorId
+        ? await this.permissionsService.hasAllPermissions(actorId, [
+            'pos.apply_discount',
+          ])
+        : false;
+      if (!canApplyDiscount) {
+        throw new ForbiddenException(
+          'You do not have permission to apply manual discounts',
+        );
+      }
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const branch = await tx.branch.findUnique({
         where: { id: dto.branchId },

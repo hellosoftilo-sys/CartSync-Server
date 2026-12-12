@@ -1,5 +1,7 @@
 import { Controller, Get, Query } from '@nestjs/common';
 import {
+  type AuthenticatedUser,
+  CurrentUser,
   RequirePermissions,
   ResponseMessage,
 } from '../../../core/common/decorators/index.js';
@@ -13,7 +15,10 @@ export class AnalyticsController {
   @Get('overview')
   @RequirePermissions('orders.view')
   @ResponseMessage('Analytics fetched successfully')
-  getOverview(@Query() query: QueryAnalyticsOverviewDto) {
-    return this.analyticsService.getOverview(query);
+  getOverview(
+    @Query() query: QueryAnalyticsOverviewDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.analyticsService.getOverview(query, user);
   }
 }

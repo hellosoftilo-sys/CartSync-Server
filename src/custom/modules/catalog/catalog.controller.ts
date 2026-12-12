@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { Role } from '../../../generated/prisma/client.js';
 import {
+  type AuthenticatedUser,
+  CurrentUser,
   Public,
   RequirePermissions,
   ResponseMessage,
@@ -138,15 +140,21 @@ export class CatalogController {
   @Get('products')
   @RequirePermissions('catalog.view')
   @ResponseMessage('Products fetched successfully')
-  findAllProducts(@Query() query: QueryProductsDto) {
-    return this.catalogService.findAllProducts(query);
+  findAllProducts(
+    @Query() query: QueryProductsDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.catalogService.findAllProducts(query, user);
   }
 
   @Get('products/:id')
   @RequirePermissions('catalog.view')
   @ResponseMessage('Product fetched successfully')
-  findOneProduct(@Param('id', ParseUUIDPipe) id: string) {
-    return this.catalogService.findOneProduct(id);
+  findOneProduct(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.catalogService.findOneProduct(id, user);
   }
 
   @Patch('products/:id')
@@ -194,7 +202,10 @@ export class CatalogController {
   @Get('variants/lookup/:code')
   @RequirePermissions('catalog.view')
   @ResponseMessage('Variant fetched successfully')
-  findVariantByCode(@Param('code') code: string) {
-    return this.catalogService.findVariantByCode(code);
+  findVariantByCode(
+    @Param('code') code: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.catalogService.findVariantByCode(code, user);
   }
 }

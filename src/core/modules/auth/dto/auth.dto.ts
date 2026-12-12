@@ -1,4 +1,10 @@
-import { IsEmail, IsNotEmpty, IsString, MinLength } from 'class-validator';
+import {
+  IsEmail,
+  IsNotEmpty,
+  IsString,
+  MinLength,
+  ValidateIf,
+} from 'class-validator';
 
 export class LoginDto {
   @IsEmail()
@@ -46,4 +52,20 @@ export class ChangePasswordDto {
   @IsString()
   @MinLength(8)
   newPassword!: string;
+}
+
+export class AcceptInviteDto {
+  @IsString()
+  @IsNotEmpty()
+  token!: string;
+
+  @ValidateIf((_, value) => value !== undefined)
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(2)
+  name?: string;
+
+  @IsString()
+  @MinLength(8)
+  password!: string;
 }

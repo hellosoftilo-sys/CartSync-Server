@@ -2,9 +2,12 @@ import { Injectable } from '@nestjs/common';
 import {
   OrderStatus,
   Prisma,
+  Role,
   SalesChannel,
 } from '../../../generated/prisma/client.js';
+import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
+import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
 import {
   AnalyticsRange,
   QueryAnalyticsOverviewDto,
@@ -32,7 +35,10 @@ const EXCLUDED_ORDER_STATUSES: OrderStatus[] = [
 
 @Injectable()
 export class AnalyticsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly permissionsService: PermissionsService,
+  ) {}
 
   private roundMoney(value: number): number {
     return Number(value.toFixed(2));
@@ -65,7 +71,20 @@ export class AnalyticsService {
     return { startDate, dateKeys };
   }
 
-  async getOverview(query: QueryAnalyticsOverviewDto) {
+  async getOverview(query: QueryAnalyticsOverviewDto, user?: AuthenticatedUser) {
+    const canViewProfit = user
+      ? user.role === Role.SUPER_ADMIN ||
+        (await this.permissionsService.hasAllPermissions(user.id, [
+          'analytics.view_profit',
+        ]))
+      : false;
+    const canViewCost = user
+      ? user.role === Role.SUPER_ADMIN ||
+        (await this.permissionsService.hasAllPermissions(user.id, [
+          'products.view_cost',
+        ]))
+      : false;
+
     const range: AnalyticsRange = query.range ?? '7d';
     const { branchId } = query;
     const { startDate, dateKeys } = this.resolveDateRange(range);
@@ -209,12 +228,21 @@ export class AnalyticsService {
       .sort((a, b) => b.unitsSold - a.unitsSold || b.revenue - a.revenue)
       .slice(0, 10);
 
+    const lowStockItems = lowStockAll.slice(0, 10).map((row) => {
+      if (canViewCost || !row.variant) return row;
+      const sanitizedVariant = { ...row.variant } as { costPrice?: unknown };
+      delete sanitizedVariant.costPrice;
+      return { ...row, variant: sanitizedVariant };
+    });
+
     return {
       kpis: {
         combinedRevenue: this.roundMoney(posRevenue + onlineRevenue),
         posRevenue: this.roundMoney(posRevenue),
         onlineRevenue: this.roundMoney(onlineRevenue),
-        grossProfit: this.roundMoney(grossProfit),
+        ...(canViewProfit
+          ? { grossProfit: this.roundMoney(grossProfit) }
+          : {}),
         totalOrdersCount: posOrdersCount + onlineOrdersCount,
         posOrdersCount,
         onlineOrdersCount,
@@ -227,7 +255,7 @@ export class AnalyticsService {
       dailySalesTrend: [...trendMap.values()],
       topSellingVariants,
       recentOrders,
-      lowStockItems: lowStockAll.slice(0, 10),
+      lowStockItems,
     };
   }
 }

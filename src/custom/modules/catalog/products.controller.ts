@@ -13,6 +13,8 @@ import {
 } from '@nestjs/common';
 import { Role } from '../../../generated/prisma/client.js';
 import {
+  type AuthenticatedUser,
+  CurrentUser,
   RequirePermissions,
   ResponseMessage,
   Roles,
@@ -41,22 +43,31 @@ export class ProductsController {
   @Get()
   @RequirePermissions('catalog.view')
   @ResponseMessage('Products fetched successfully')
-  findAll(@Query() query: QueryProductsDto) {
-    return this.catalogService.findAllProducts(query);
+  findAll(
+    @Query() query: QueryProductsDto,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.catalogService.findAllProducts(query, user);
   }
 
   @Get('lookup/:code')
   @RequirePermissions('catalog.view')
   @ResponseMessage('Variant fetched successfully')
-  findVariantByCode(@Param('code') code: string) {
-    return this.catalogService.findVariantByCode(code);
+  findVariantByCode(
+    @Param('code') code: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.catalogService.findVariantByCode(code, user);
   }
 
   @Get(':id')
   @RequirePermissions('catalog.view')
   @ResponseMessage('Product fetched successfully')
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
-    return this.catalogService.findOneProduct(id);
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.catalogService.findOneProduct(id, user);
   }
 
   @Patch(':id')

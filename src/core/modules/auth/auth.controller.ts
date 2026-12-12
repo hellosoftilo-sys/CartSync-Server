@@ -26,6 +26,7 @@ import {
 } from '../../utils/cookie.utils.js';
 import { AuthService } from './auth.service.js';
 import {
+  AcceptInviteDto,
   ChangePasswordDto,
   ForgotPasswordDto,
   LoginDto,
@@ -138,5 +139,18 @@ export class AuthController {
   async resetPassword(@Body() dto: ResetPasswordDto) {
     await this.authService.resetPassword(dto);
     return null;
+  }
+
+  @Public()
+  @Post('accept-invite')
+  @HttpCode(HttpStatus.OK)
+  @ResponseMessage('Invitation accepted successfully')
+  async acceptInvite(
+    @Body() dto: AcceptInviteDto,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const { user, tokens } = await this.authService.acceptInvite(dto);
+    setAuthCookies(res, tokens, this.config.cookies);
+    return { user };
   }
 }

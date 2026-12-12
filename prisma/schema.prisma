@@ -14,6 +14,7 @@ enum Role {
 }
 
 enum UserStatus {
+  PENDING
   ACTIVE
   INACTIVE
   BLOCKED
@@ -30,7 +31,7 @@ model User {
   name                 String
   phone                String?
   avatar               String?
-  passwordHash         String           @map("password_hash")
+  passwordHash         String?          @map("password_hash")
   role                 Role             @default(USER)
   customRoleId         String?          @map("custom_role_id")
   customRole           CustomRole?      @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
@@ -38,6 +39,8 @@ model User {
   branch               Branch?          @relation(fields: [branchId], references: [id], onDelete: SetNull)
   status               UserStatus       @default(ACTIVE)
   mustChangePassword   Boolean          @default(false) @map("must_change_password")
+  inviteToken          String?          @unique @map("invite_token")
+  inviteExpiresAt      DateTime?        @map("invite_expires_at")
   refreshTokenHash     String?          @map("refresh_token_hash")
   resetTokenHash       String?          @map("reset_token_hash")
   resetTokenExpiresAt  DateTime?        @map("reset_token_expires_at")

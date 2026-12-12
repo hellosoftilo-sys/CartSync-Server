@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { OrderStatus, SalesChannel } from '../../../generated/prisma/client.js';
+import {
+  OrderStatus,
+  Role,
+  SalesChannel,
+  UserStatus,
+} from '../../../generated/prisma/client.js';
 import { AnalyticsService } from './analytics.service.js';
 
 describe('AnalyticsService', () => {
@@ -79,8 +84,25 @@ describe('AnalyticsService', () => {
       },
     };
 
-    const service = new AnalyticsService(prisma as never);
-    const result = await service.getOverview({ range: '7d' });
+    const permissionsService = {
+      hasAllPermissions: vi.fn().mockResolvedValue(true),
+    };
+    const service = new AnalyticsService(
+      prisma as never,
+      permissionsService as never,
+    );
+    const result = await service.getOverview(
+      { range: '7d' },
+      {
+        id: 'user-admin',
+        email: 'admin@cartsync.local',
+        name: 'Owner',
+        role: Role.SUPER_ADMIN,
+        customRoleId: null,
+        status: UserStatus.ACTIVE,
+        mustChangePassword: false,
+      },
+    );
 
     expect(result.kpis).toEqual({
       combinedRevenue: 1600,
@@ -124,5 +146,43 @@ describe('AnalyticsService', () => {
     expect(result.recentOrders).toHaveLength(1);
     expect(result.lowStockItems).toHaveLength(1);
     expect(result.lowStockItems[0].id).toBe('inv-1');
+  });
+
+  it('omits grossProfit from kpis when user lacks analytics.view_profit', async () => {
+    const prisma = {
+      order: {
+        findMany: vi.fn().mockResolvedValue([]),
+        count: vi.fn().mockResolvedValue(0),
+      },
+      customer: {
+        aggregate: vi.fn().mockResolvedValue({ _sum: { dueBalance: 0 } }),
+      },
+      branchInventory: {
+        findMany: vi.fn().mockResolvedValue([]),
+      },
+    };
+    const permissionsService = {
+      hasAllPermissions: vi.fn().mockResolvedValue(false),
+    };
+    const service = new AnalyticsService(
+      prisma as never,
+      permissionsService as never,
+    );
+
+    const result = await service.getOverview(
+      { range: '7d' },
+      {
+        id: 'user-salesman',
+        email: 'salesman@cartsync.local',
+        name: 'POS Cashier',
+        role: Role.USER,
+        customRoleId: 'role-salesman',
+        status: UserStatus.ACTIVE,
+        mustChangePassword: false,
+      },
+    );
+
+    expect(result.kpis.grossProfit).toBeUndefined();
+    expect('grossProfit' in result.kpis).toBe(false);
   });
 });
