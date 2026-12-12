@@ -180,4 +180,55 @@ describe('PermissionsService', () => {
       );
     });
   });
+
+  describe('listPermissions', () => {
+    it('triggers discovery sync when permission registry is empty and returns grouped modules', async () => {
+      const syncedItems = [
+        {
+          id: 'p-1',
+          key: 'pos.checkout',
+          module: 'POS & Register',
+          label: 'POS Checkout',
+          description: 'Process POS sales, checkouts, and cash shifts',
+        },
+        {
+          id: 'p-2',
+          key: 'orders.view',
+          module: 'Sales & Orders',
+          label: 'View Orders',
+          description: 'View orders, invoices, and sales history',
+        },
+      ];
+
+      const findMany = vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(syncedItems);
+      const prisma = {
+        permission: { findMany },
+      } as unknown as PrismaService;
+
+      const permissionDiscovery = {
+        syncPermissions: vi.fn().mockResolvedValue({
+          discovered: 2,
+          keys: ['pos.checkout', 'orders.view'],
+        }),
+      };
+
+      const service = new PermissionsService(
+        prisma,
+        permissionDiscovery as never,
+      );
+
+      const result = await service.listPermissions({});
+
+      expect(permissionDiscovery.syncPermissions).toHaveBeenCalledTimes(1);
+      expect(findMany).toHaveBeenCalledTimes(2);
+      expect(result).toEqual({
+        items: syncedItems,
+        modules: ['POS & Register', 'Sales & Orders'],
+        total: 2,
+      });
+    });
+  });
 });

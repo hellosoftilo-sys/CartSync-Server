@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RequirePermissions } from '../../common/decorators/index.js';
 import type { PrismaService } from '../../database/prisma.service.js';
 import { PermissionDiscoveryService } from './permission-discovery.service.js';
+import { STANDARD_PERMISSIONS } from './permissions.registry.js';
 import { parsePermissionKey, slugifyRoleName } from './permissions.utils.js';
 
 @Controller('sample-orders')
@@ -64,7 +65,7 @@ describe('permissions.utils', () => {
 });
 
 describe('PermissionDiscoveryService', () => {
-  it('discovers and deduplicates class and method @RequirePermissions keys and upserts them', async () => {
+  it('discovers and deduplicates class and method @RequirePermissions keys and merges standard permissions on upsert', async () => {
     const ordersInstance = new SampleOrdersController();
     const plainInstance = new PlainController();
 
@@ -92,14 +93,40 @@ describe('PermissionDiscoveryService', () => {
 
     const result = await service.syncPermissions();
 
-    expect(result.discovered).toBe(4);
-    expect(result.keys).toEqual([
+    expect(service.collectDiscoveredKeys()).toEqual([
       'orders.access',
       'orders.export',
       'orders.list',
       'orders.view',
     ]);
-    expect(upsert).toHaveBeenCalledTimes(4);
+    // Standard permissions + 3 extra discovered keys (orders.view is already in STANDARD_PERMISSIONS)
+    expect(result.discovered).toBe(STANDARD_PERMISSIONS.length + 3);
+    expect(result.keys).toEqual(
+      expect.arrayContaining([
+        'orders.access',
+        'orders.export',
+        'orders.list',
+        'orders.view',
+        'pos.checkout',
+        'pos.apply_discount',
+        'orders.manage',
+        'products.view',
+        'products.manage',
+        'products.view_cost',
+        'inventory.view',
+        'inventory.adjust',
+        'customers.view',
+        'customers.manage',
+        'branches.view',
+        'branches.manage',
+        'analytics.view_profit',
+        'users.view',
+        'users.manage',
+        'roles.manage',
+        'settings.manage',
+      ]),
+    );
+    expect(upsert).toHaveBeenCalledTimes(STANDARD_PERMISSIONS.length + 3);
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(upsert).toHaveBeenCalledWith({
       where: { key: 'orders.export' },
@@ -107,21 +134,37 @@ describe('PermissionDiscoveryService', () => {
         key: 'orders.export',
         module: 'Orders',
         label: 'Export Orders',
+        description: null,
       },
       update: {},
     });
+    expect(upsert).toHaveBeenCalledWith({
+      where: { key: 'products.view_cost' },
+      create: {
+        key: 'products.view_cost',
+        module: 'Products & Catalog',
+        label: 'View Cost Price',
+        description: 'View garment purchase and cost prices',
+      },
+      update: {
+        module: 'Products & Catalog',
+        label: 'View Cost Price',
+        description: 'View garment purchase and cost prices',
+      },
+    });
   });
 
-  it('skips database transaction when no permissions are discovered', async () => {
+  it('still syncs standard CartSync permissions when controllers have no @RequirePermissions metadata', async () => {
     const discoveryService = {
       getControllers: () => [
         { instance: new PlainController(), metatype: PlainController },
       ],
     } as unknown as DiscoveryService;
 
-    const $transaction = vi.fn();
+    const upsert = vi.fn((args: unknown) => args);
+    const $transaction = vi.fn(async (ops: unknown[]) => ops);
     const prisma = {
-      permission: { upsert: vi.fn() },
+      permission: { upsert },
       $transaction,
     } as unknown as PrismaService;
 
@@ -132,9 +175,12 @@ describe('PermissionDiscoveryService', () => {
       prisma,
     );
 
-    const result = await service.syncPermissions();
+    expect(service.collectDiscoveredKeys()).toEqual([]);
 
-    expect(result).toEqual({ discovered: 0, keys: [] });
-    expect($transaction).not.toHaveBeenCalled();
+    const result = await service.onModuleInit();
+
+    expect(result).toBeUndefined();
+    expect($transaction).toHaveBeenCalledTimes(1);
+    expect(upsert).toHaveBeenCalledTimes(STANDARD_PERMISSIONS.length);
   });
 });

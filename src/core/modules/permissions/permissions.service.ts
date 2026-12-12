@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PermissionEffect, Role } from '../../../generated/prisma/client.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -14,6 +15,7 @@ import type {
   SetUserOverridesDto,
   UpdateCustomRoleDto,
 } from './dto/permissions.dto.js';
+import { PermissionDiscoveryService } from './permission-discovery.service.js';
 import { slugifyRoleName } from './permissions.utils.js';
 
 export interface EffectivePermissionsResult {
@@ -38,7 +40,11 @@ export interface EffectivePermissionsResult {
 
 @Injectable()
 export class PermissionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly permissionDiscovery?: PermissionDiscoveryService,
+  ) {}
 
   /**
    * Resolves whether a user has all `requiredKeys`.
@@ -199,24 +205,39 @@ export class PermissionsService {
     const moduleFilter = query.module?.trim();
     const search = query.search?.trim();
 
-    const items = await this.prisma.permission.findMany({
-      where: {
-        ...(moduleFilter
-          ? { module: { equals: moduleFilter, mode: 'insensitive' } }
-          : {}),
-        ...(search
-          ? {
-              OR: [
-                { key: { contains: search, mode: 'insensitive' } },
-                { label: { contains: search, mode: 'insensitive' } },
-                { module: { contains: search, mode: 'insensitive' } },
-                { description: { contains: search, mode: 'insensitive' } },
-              ],
-            }
-          : {}),
-      },
+    const where = {
+      ...(moduleFilter
+        ? { module: { equals: moduleFilter, mode: 'insensitive' as const } }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { key: { contains: search, mode: 'insensitive' as const } },
+              { label: { contains: search, mode: 'insensitive' as const } },
+              { module: { contains: search, mode: 'insensitive' as const } },
+              { description: { contains: search, mode: 'insensitive' as const } },
+            ],
+          }
+        : {}),
+    };
+
+    let items = await this.prisma.permission.findMany({
+      where,
       orderBy: [{ module: 'asc' }, { key: 'asc' }],
     });
+
+    if (
+      items.length === 0 &&
+      !moduleFilter &&
+      !search &&
+      this.permissionDiscovery
+    ) {
+      await this.permissionDiscovery.syncPermissions();
+      items = await this.prisma.permission.findMany({
+        where,
+        orderBy: [{ module: 'asc' }, { key: 'asc' }],
+      });
+    }
 
     const modules = [...new Set(items.map((item) => item.module))].sort(
       (a, b) => a.localeCompare(b),
