@@ -9,9 +9,9 @@ vi.mock('./app.setup.js', () => ({
   createApp: mockCreateApp,
 }));
 
-import handler, { resetVercelHandlerCache } from './vercel.js';
+import handler, { resetVercelHandlerCache } from '../api/index.js';
 
-describe('Vercel serverless handler', () => {
+describe('Vercel serverless handler (api/index.ts)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     resetVercelHandlerCache();
@@ -41,7 +41,7 @@ describe('Vercel serverless handler', () => {
     expect(expressInstance).toHaveBeenCalledWith(req, res);
   });
 
-  it('clears the cached promise if cold-start initialization fails so future requests can retry', async () => {
+  it('clears the cached state if cold-start initialization fails so future requests can retry', async () => {
     const expressInstance = vi.fn();
     mockCreateApp
       .mockRejectedValueOnce(new Error('DB unavailable'))

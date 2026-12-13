@@ -146,13 +146,13 @@ On `push` to `main`, the `deploy` job runs automatically **only when** `VPS_HOST
 
 ## 9. Vercel Serverless Deployment
 
-This repository includes `vercel.json`, `api/index.js`, and `src/vercel.ts` so the NestJS backend can also be deployed directly as a Vercel Serverless Function.
+This repository includes `vercel.json` and `api/index.ts` so the NestJS backend can also be deployed directly as a Vercel Serverless Function.
 
 ### How It Works
 
-- `vercel.json` runs `prisma generate && nest build` (`pnpm run vercel-build`) so NestJS TypeScript decorator metadata (`emitDecoratorMetadata`) and Prisma's generated client are compiled into `dist/` before bundling.
-- `api/index.js` re-exports the compiled handler from `dist/vercel.js`, which caches the initialized Express instance across warm invocations.
-- All incoming routes rewrite to `/api/index`, preserving `/api/v1/*` and `/health`.
+- `package.json` runs `prisma generate` on `postinstall` so Prisma's generated client is ready before TypeScript compilation.
+- `vercel.json` configures `@vercel/node` for `api/index.ts`, which reuses `createApp()` from `src/app.setup.ts` and caches the initialized Express instance across warm invocations.
+- All incoming routes forward to `api/index.ts`, preserving `/api/v1/*` and `/health`.
 
 ### Required Vercel Environment Variables
 
