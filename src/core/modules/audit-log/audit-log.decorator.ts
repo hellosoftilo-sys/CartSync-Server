@@ -18,7 +18,10 @@ export const SkipAudit = () => SetMetadata(SKIP_AUDIT_KEY, true);
  * Overrides the inferred semantic action and/or entity name for a route.
  */
 export const AuditAction = (action: string, entity?: string) =>
-  SetMetadata(AUDIT_ACTION_KEY, { action, entity } satisfies AuditActionMetadata);
+  SetMetadata(AUDIT_ACTION_KEY, {
+    action,
+    entity,
+  } satisfies AuditActionMetadata);
 
 /**
  * Attaches an `oldData` snapshot to the current HTTP request so the

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Prisma } from '../../../../generated/prisma/client.js';
+import { Prisma } from '@prisma/client';
 import type { PrismaService } from '../../../database/prisma.service.js';
 import * as prismaDmmfOrderUtil from '../utils/prisma-dmmf-order.util.js';
 import { BackupService, type BackupSnapshot } from './backup.service.js';
@@ -65,9 +65,11 @@ describe('BackupService', () => {
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     notification: {
-      findMany: vi.fn().mockResolvedValue([
-        { id: 'notif-1', userId: 'user-1', title: 'Hi', metadata: null },
-      ]),
+      findMany: vi
+        .fn()
+        .mockResolvedValue([
+          { id: 'notif-1', userId: 'user-1', title: 'Hi', metadata: null },
+        ]),
       deleteMany: vi.fn().mockResolvedValue({ count: 1 }),
       createMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
@@ -91,8 +93,8 @@ describe('BackupService', () => {
   const createMockPrisma = <T extends Record<string, unknown>>(tx: T) =>
     ({
       ...tx,
-      $transaction: vi.fn(
-        async (fn: (client: T) => Promise<unknown>) => fn(tx),
+      $transaction: vi.fn(async (fn: (client: T) => Promise<unknown>) =>
+        fn(tx),
       ),
       __tx: tx,
     }) as unknown as PrismaService & { __tx: T };
@@ -275,7 +277,11 @@ describe('BackupService', () => {
         findMany: vi
           .fn()
           .mockResolvedValue([
-            { id: 'inv-1', customerId: 'cust-1', issuedAt: '2026-02-01T00:00:00.000Z' },
+            {
+              id: 'inv-1',
+              customerId: 'cust-1',
+              issuedAt: '2026-02-01T00:00:00.000Z',
+            },
           ]),
         deleteMany: vi.fn(async () => {
           callOrder.push('delete:invoice');

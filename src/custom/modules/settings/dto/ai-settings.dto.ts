@@ -10,7 +10,7 @@ import {
   AiProvider,
   AiStudioStyle,
   LogoPosition,
-} from '../../../../generated/prisma/client.js';
+} from '@prisma/client';
 
 export class UpdateAiSettingsDto {
   @IsOptional()

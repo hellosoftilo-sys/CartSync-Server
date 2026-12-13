@@ -12,7 +12,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
-import { Prisma } from '../../../../generated/prisma/client.js';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { BACKUP_FILENAME_PATTERN } from '../dto/restore-backup.dto.js';
 import {
@@ -290,12 +290,11 @@ export class BackupService {
             modelMeta.selfReferenceFields.length > 0 &&
             typeof delegate.update === 'function';
 
-          const { normalizedRows, selfRefPatches } =
-            this.prepareRowsForRestore(
-              rawRows,
-              modelMeta,
-              canUpdateSelfRefs,
-            );
+          const { normalizedRows, selfRefPatches } = this.prepareRowsForRestore(
+            rawRows,
+            modelMeta,
+            canUpdateSelfRefs,
+          );
 
           await delegate.createMany({ data: normalizedRows });
 
@@ -406,7 +405,10 @@ export class BackupService {
         let hasSelfRef = false;
 
         for (const fkField of modelMeta.selfReferenceFields) {
-          if (normalized[fkField] !== null && normalized[fkField] !== undefined) {
+          if (
+            normalized[fkField] !== null &&
+            normalized[fkField] !== undefined
+          ) {
             patchData[fkField] = normalized[fkField];
             normalized[fkField] = null;
             hasSelfRef = true;

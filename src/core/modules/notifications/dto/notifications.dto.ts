@@ -15,7 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { NotificationChannel } from '../../../../generated/prisma/client.js';
+import { NotificationChannel } from '@prisma/client';
 
 export class QueryNotificationsDto {
   @IsOptional()

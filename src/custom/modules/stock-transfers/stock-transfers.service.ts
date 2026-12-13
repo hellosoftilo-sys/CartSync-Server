@@ -4,11 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
-import {
-  Prisma,
-  StockMovementType,
-  TransferStatus,
-} from '../../../generated/prisma/client.js';
+import { Prisma, StockMovementType, TransferStatus } from '@prisma/client';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import {
@@ -42,7 +38,9 @@ export class StockTransfersService {
     ]);
 
     if (!fromBranch) {
-      throw new NotFoundException(`Source branch "${dto.fromBranchId}" not found`);
+      throw new NotFoundException(
+        `Source branch "${dto.fromBranchId}" not found`,
+      );
     }
     if (!toBranch) {
       throw new NotFoundException(
@@ -142,36 +140,36 @@ export class StockTransfersService {
   async dispatch(id: string, actorId?: string) {
     return this.prisma.$transaction(
       async (tx) => {
-      const transfer = await tx.stockTransfer.findUnique({
-        where: { id },
-        include: { items: true },
-      });
-      if (!transfer) {
-        throw new NotFoundException(`Stock transfer "${id}" not found`);
-      }
-      if (transfer.status !== TransferStatus.PENDING) {
-        throw new BadRequestException(
-          `Only PENDING transfers can be dispatched (current status: ${transfer.status})`,
-        );
-      }
-
-      for (const item of transfer.items) {
-        await this.inventoryService.applyMovementInTx(tx, {
-          branchId: transfer.fromBranchId,
-          variantId: item.variantId,
-          type: StockMovementType.TRANSFER_OUT,
-          quantity: item.quantity,
-          referenceId: transfer.transferNo,
-          note: `Transfer dispatched to branch ${transfer.toBranchId}`,
-          createdById: actorId,
+        const transfer = await tx.stockTransfer.findUnique({
+          where: { id },
+          include: { items: true },
         });
-      }
+        if (!transfer) {
+          throw new NotFoundException(`Stock transfer "${id}" not found`);
+        }
+        if (transfer.status !== TransferStatus.PENDING) {
+          throw new BadRequestException(
+            `Only PENDING transfers can be dispatched (current status: ${transfer.status})`,
+          );
+        }
 
-      return tx.stockTransfer.update({
-        where: { id },
-        data: { status: TransferStatus.IN_TRANSIT },
-        include: { items: true },
-      });
+        for (const item of transfer.items) {
+          await this.inventoryService.applyMovementInTx(tx, {
+            branchId: transfer.fromBranchId,
+            variantId: item.variantId,
+            type: StockMovementType.TRANSFER_OUT,
+            quantity: item.quantity,
+            referenceId: transfer.transferNo,
+            note: `Transfer dispatched to branch ${transfer.toBranchId}`,
+            createdById: actorId,
+          });
+        }
+
+        return tx.stockTransfer.update({
+          where: { id },
+          data: { status: TransferStatus.IN_TRANSIT },
+          include: { items: true },
+        });
       },
       { maxWait: 10_000, timeout: 20_000 },
     );
@@ -180,36 +178,36 @@ export class StockTransfersService {
   async receive(id: string, actorId?: string) {
     return this.prisma.$transaction(
       async (tx) => {
-      const transfer = await tx.stockTransfer.findUnique({
-        where: { id },
-        include: { items: true },
-      });
-      if (!transfer) {
-        throw new NotFoundException(`Stock transfer "${id}" not found`);
-      }
-      if (transfer.status !== TransferStatus.IN_TRANSIT) {
-        throw new BadRequestException(
-          `Only IN_TRANSIT transfers can be received (current status: ${transfer.status})`,
-        );
-      }
-
-      for (const item of transfer.items) {
-        await this.inventoryService.applyMovementInTx(tx, {
-          branchId: transfer.toBranchId,
-          variantId: item.variantId,
-          type: StockMovementType.TRANSFER_IN,
-          quantity: item.quantity,
-          referenceId: transfer.transferNo,
-          note: `Transfer received from branch ${transfer.fromBranchId}`,
-          createdById: actorId,
+        const transfer = await tx.stockTransfer.findUnique({
+          where: { id },
+          include: { items: true },
         });
-      }
+        if (!transfer) {
+          throw new NotFoundException(`Stock transfer "${id}" not found`);
+        }
+        if (transfer.status !== TransferStatus.IN_TRANSIT) {
+          throw new BadRequestException(
+            `Only IN_TRANSIT transfers can be received (current status: ${transfer.status})`,
+          );
+        }
 
-      return tx.stockTransfer.update({
-        where: { id },
-        data: { status: TransferStatus.RECEIVED },
-        include: { items: true },
-      });
+        for (const item of transfer.items) {
+          await this.inventoryService.applyMovementInTx(tx, {
+            branchId: transfer.toBranchId,
+            variantId: item.variantId,
+            type: StockMovementType.TRANSFER_IN,
+            quantity: item.quantity,
+            referenceId: transfer.transferNo,
+            note: `Transfer received from branch ${transfer.fromBranchId}`,
+            createdById: actorId,
+          });
+        }
+
+        return tx.stockTransfer.update({
+          where: { id },
+          data: { status: TransferStatus.RECEIVED },
+          include: { items: true },
+        });
       },
       { maxWait: 10_000, timeout: 20_000 },
     );
@@ -218,42 +216,42 @@ export class StockTransfersService {
   async cancel(id: string, actorId?: string) {
     return this.prisma.$transaction(
       async (tx) => {
-      const transfer = await tx.stockTransfer.findUnique({
-        where: { id },
-        include: { items: true },
-      });
-      if (!transfer) {
-        throw new NotFoundException(`Stock transfer "${id}" not found`);
-      }
-      if (
-        transfer.status === TransferStatus.RECEIVED ||
-        transfer.status === TransferStatus.CANCELLED
-      ) {
-        throw new BadRequestException(
-          `Cannot cancel transfer with status ${transfer.status}`,
-        );
-      }
-
-      // If already dispatched, restore stock back to source branch
-      if (transfer.status === TransferStatus.IN_TRANSIT) {
-        for (const item of transfer.items) {
-          await this.inventoryService.applyMovementInTx(tx, {
-            branchId: transfer.fromBranchId,
-            variantId: item.variantId,
-            type: StockMovementType.TRANSFER_IN,
-            quantity: item.quantity,
-            referenceId: transfer.transferNo,
-            note: `Transfer ${transfer.transferNo} cancelled; stock returned`,
-            createdById: actorId,
-          });
+        const transfer = await tx.stockTransfer.findUnique({
+          where: { id },
+          include: { items: true },
+        });
+        if (!transfer) {
+          throw new NotFoundException(`Stock transfer "${id}" not found`);
         }
-      }
+        if (
+          transfer.status === TransferStatus.RECEIVED ||
+          transfer.status === TransferStatus.CANCELLED
+        ) {
+          throw new BadRequestException(
+            `Cannot cancel transfer with status ${transfer.status}`,
+          );
+        }
 
-      return tx.stockTransfer.update({
-        where: { id },
-        data: { status: TransferStatus.CANCELLED },
-        include: { items: true },
-      });
+        // If already dispatched, restore stock back to source branch
+        if (transfer.status === TransferStatus.IN_TRANSIT) {
+          for (const item of transfer.items) {
+            await this.inventoryService.applyMovementInTx(tx, {
+              branchId: transfer.fromBranchId,
+              variantId: item.variantId,
+              type: StockMovementType.TRANSFER_IN,
+              quantity: item.quantity,
+              referenceId: transfer.transferNo,
+              note: `Transfer ${transfer.transferNo} cancelled; stock returned`,
+              createdById: actorId,
+            });
+          }
+        }
+
+        return tx.stockTransfer.update({
+          where: { id },
+          data: { status: TransferStatus.CANCELLED },
+          include: { items: true },
+        });
       },
       { maxWait: 10_000, timeout: 20_000 },
     );

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { Role, UserStatus } from '../../../generated/prisma/client.js';
+import { Role, UserStatus } from '@prisma/client';
 import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { CatalogService } from './catalog.service.js';
 

@@ -5,8 +5,12 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { Role } from '../../../generated/prisma/client.js';
-import { AuthenticatedUser, IS_PUBLIC_KEY, ROLES_KEY } from '../decorators/index.js';
+import type { Role } from '@prisma/client';
+import {
+  AuthenticatedUser,
+  IS_PUBLIC_KEY,
+  ROLES_KEY,
+} from '../decorators/index.js';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
@@ -31,11 +35,15 @@ export class RolesGuard implements CanActivate {
       return true;
     }
 
-    const request = context.switchToHttp().getRequest<{ user?: AuthenticatedUser }>();
+    const request = context
+      .switchToHttp()
+      .getRequest<{ user?: AuthenticatedUser }>();
     const user = request.user;
 
     if (!user || !requiredRoles.includes(user.role)) {
-      throw new ForbiddenException('Insufficient permissions for this resource');
+      throw new ForbiddenException(
+        'Insufficient permissions for this resource',
+      );
     }
 
     return true;

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '../../../../config/app.config.js';
-import { NotificationChannel } from '../../../../generated/prisma/client.js';
+import { NotificationChannel } from '@prisma/client';
 import { EmailTemplateService } from './email-template.service.js';
 import { NotificationService } from './notification.service.js';
 
@@ -73,9 +73,7 @@ describe('NotificationService', () => {
       fromName: 'FDE Core',
       fromEmail: 'noreply@example.com',
     });
-    mockPrisma.user.findMany.mockResolvedValue([
-      { email: 'user@example.com' },
-    ]);
+    mockPrisma.user.findMany.mockResolvedValue([{ email: 'user@example.com' }]);
     mockPrisma.emailTemplate.findUnique.mockResolvedValue({
       id: 'tpl-1',
       eventKey: 'ORDER_CREATED',

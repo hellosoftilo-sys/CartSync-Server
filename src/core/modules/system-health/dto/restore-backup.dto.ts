@@ -1,4 +1,10 @@
-import { Equals, IsBoolean, IsNotEmpty, IsString, Matches } from 'class-validator';
+import {
+  Equals,
+  IsBoolean,
+  IsNotEmpty,
+  IsString,
+  Matches,
+} from 'class-validator';
 
 export const BACKUP_FILENAME_PATTERN = /^backup-[a-zA-Z0-9_-]+\.json\.gz$/;
 

@@ -10,7 +10,7 @@ import {
   PaymentStatus,
   Prisma,
   SalesChannel,
-} from '../../../generated/prisma/client.js';
+} from '@prisma/client';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import {
   CloseCashShiftDto,

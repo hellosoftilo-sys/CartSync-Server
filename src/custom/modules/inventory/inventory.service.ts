@@ -3,11 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  Prisma,
-  Role,
-  StockMovementType,
-} from '../../../generated/prisma/client.js';
+import { Prisma, Role, StockMovementType } from '@prisma/client';
 import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
@@ -61,8 +57,15 @@ export class InventoryService {
     tx: Prisma.TransactionClient,
     input: ApplyMovementInput,
   ) {
-    const { branchId, variantId, type, quantity, referenceId, note, createdById } =
-      input;
+    const {
+      branchId,
+      variantId,
+      type,
+      quantity,
+      referenceId,
+      note,
+      createdById,
+    } = input;
 
     if (quantity === 0) {
       throw new BadRequestException('Stock movement quantity cannot be zero');
@@ -82,7 +85,8 @@ export class InventoryService {
     ]);
 
     if (!branch) throw new NotFoundException(`Branch "${branchId}" not found`);
-    if (!variant) throw new NotFoundException(`Variant "${variantId}" not found`);
+    if (!variant)
+      throw new NotFoundException(`Variant "${variantId}" not found`);
 
     const inventory = await tx.branchInventory.upsert({
       where: { branchId_variantId: { branchId, variantId } },

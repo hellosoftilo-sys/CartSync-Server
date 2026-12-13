@@ -13,7 +13,8 @@ export class CreateEmailTemplateDto {
   @IsString()
   @IsNotEmpty()
   @Matches(/^[A-Z0-9_]+$/, {
-    message: 'eventKey must contain only uppercase letters, numbers, and underscores',
+    message:
+      'eventKey must contain only uppercase letters, numbers, and underscores',
   })
   eventKey!: string;
 

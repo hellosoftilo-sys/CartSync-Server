@@ -1,4 +1,9 @@
-import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import nodemailer, { type Transporter } from 'nodemailer';
 import { appConfig } from '../../../../config/app.config.js';
@@ -135,7 +140,9 @@ export class MailConfigService {
       },
     });
 
-    this.logger.log(`Updated dashboard SMTP configuration (${saved.host}:${saved.port})`);
+    this.logger.log(
+      `Updated dashboard SMTP configuration (${saved.host}:${saved.port})`,
+    );
 
     return {
       id: saved.id,
@@ -159,7 +166,10 @@ export class MailConfigService {
 
     if (dbConfig) {
       if (!dbConfig.isEnabled) {
-        return { enabled: false, reason: 'SMTP is disabled in dashboard settings' };
+        return {
+          enabled: false,
+          reason: 'SMTP is disabled in dashboard settings',
+        };
       }
 
       const password = dbConfig.encryptedPass
@@ -242,7 +252,8 @@ export class MailConfigService {
         message: 'SMTP connection verified successfully',
       };
     } catch (error) {
-      const detail = error instanceof Error ? error.message : 'Unknown SMTP error';
+      const detail =
+        error instanceof Error ? error.message : 'Unknown SMTP error';
       this.logger.warn(`SMTP test failed: ${detail}`);
       throw new BadRequestException(`SMTP connection failed: ${detail}`);
     }

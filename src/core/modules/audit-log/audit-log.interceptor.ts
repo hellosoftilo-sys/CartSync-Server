@@ -43,10 +43,10 @@ export class AuditLogInterceptor implements NestInterceptor {
       return next.handle();
     }
 
-    const skipAudit = this.reflector.getAllAndOverride<boolean>(SKIP_AUDIT_KEY, [
-      context.getHandler(),
-      context.getClass(),
-    ]);
+    const skipAudit = this.reflector.getAllAndOverride<boolean>(
+      SKIP_AUDIT_KEY,
+      [context.getHandler(), context.getClass()],
+    );
     if (skipAudit) {
       return next.handle();
     }
@@ -116,8 +116,12 @@ export class AuditLogInterceptor implements NestInterceptor {
     return firstSegment || 'unknown';
   }
 
-  private extractEntityId(request: Request, responseData: unknown): string | null {
-    const params = request.params as Record<string, string | undefined> | undefined;
+  private extractEntityId(
+    request: Request,
+    responseData: unknown,
+  ): string | null {
+    const params = request.params as
+      Record<string, string | undefined> | undefined;
     if (params?.id) return params.id;
     if (params?.key) return params.key;
 
@@ -159,7 +163,9 @@ export class AuditLogInterceptor implements NestInterceptor {
       typeof body === 'object' &&
       typeof (body as Record<string, unknown>).email === 'string'
     ) {
-      return ((body as Record<string, unknown>).email as string).toLowerCase().trim();
+      return ((body as Record<string, unknown>).email as string)
+        .toLowerCase()
+        .trim();
     }
     return null;
   }

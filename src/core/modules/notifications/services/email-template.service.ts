@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { appConfig } from '../../../../config/app.config.js';
-import type { EmailTemplate } from '../../../../generated/prisma/client.js';
+import type { EmailTemplate } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service.js';
 import {
   CreateEmailTemplateDto,
@@ -145,13 +145,16 @@ export class EmailTemplateService {
     vars: Record<string, string>,
     escapeValues: boolean,
   ): string {
-    return input.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (match, key: string) => {
-      if (!(key in vars)) {
-        return match;
-      }
-      const value = vars[key];
-      return escapeValues ? this.escapeHtml(value) : value;
-    });
+    return input.replace(
+      /\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g,
+      (match, key: string) => {
+        if (!(key in vars)) {
+          return match;
+        }
+        const value = vars[key];
+        return escapeValues ? this.escapeHtml(value) : value;
+      },
+    );
   }
 
   private escapeHtml(value: string): string {

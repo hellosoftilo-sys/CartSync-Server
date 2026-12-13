@@ -1,10 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import {
-  OrderStatus,
-  Prisma,
-  Role,
-  SalesChannel,
-} from '../../../generated/prisma/client.js';
+import { OrderStatus, Prisma, Role, SalesChannel } from '@prisma/client';
 import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
@@ -71,7 +66,10 @@ export class AnalyticsService {
     return { startDate, dateKeys };
   }
 
-  async getOverview(query: QueryAnalyticsOverviewDto, user?: AuthenticatedUser) {
+  async getOverview(
+    query: QueryAnalyticsOverviewDto,
+    user?: AuthenticatedUser,
+  ) {
     const canViewProfit = user
       ? user.role === Role.SUPER_ADMIN ||
         (await this.permissionsService.hasAllPermissions(user.id, [
@@ -151,7 +149,12 @@ export class AnalyticsService {
           variant: {
             include: {
               product: {
-                select: { id: true, name: true, slug: true, thumbnailUrl: true },
+                select: {
+                  id: true,
+                  name: true,
+                  slug: true,
+                  thumbnailUrl: true,
+                },
               },
             },
           },
@@ -240,9 +243,7 @@ export class AnalyticsService {
         combinedRevenue: this.roundMoney(posRevenue + onlineRevenue),
         posRevenue: this.roundMoney(posRevenue),
         onlineRevenue: this.roundMoney(onlineRevenue),
-        ...(canViewProfit
-          ? { grossProfit: this.roundMoney(grossProfit) }
-          : {}),
+        ...(canViewProfit ? { grossProfit: this.roundMoney(grossProfit) } : {}),
         totalOrdersCount: posOrdersCount + onlineOrdersCount,
         posOrdersCount,
         onlineOrdersCount,

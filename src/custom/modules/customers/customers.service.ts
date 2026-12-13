@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PaymentStatus, Prisma } from '../../../generated/prisma/client.js';
+import { PaymentStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import {
   CreateCustomerDto,
@@ -19,9 +19,13 @@ export class CustomersService {
 
   async create(dto: CreateCustomerDto) {
     const phone = dto.phone.trim();
-    const existing = await this.prisma.customer.findUnique({ where: { phone } });
+    const existing = await this.prisma.customer.findUnique({
+      where: { phone },
+    });
     if (existing) {
-      throw new ConflictException(`Customer with phone "${phone}" already exists`);
+      throw new ConflictException(
+        `Customer with phone "${phone}" already exists`,
+      );
     }
 
     return this.prisma.customer.create({
@@ -132,8 +136,7 @@ export class CustomersService {
       data: {
         name: dto.name?.trim(),
         phone,
-        email:
-          dto.email === null ? null : dto.email?.trim().toLowerCase(),
+        email: dto.email === null ? null : dto.email?.trim().toLowerCase(),
         address: dto.address === null ? null : dto.address?.trim(),
       },
     });
@@ -191,67 +194,73 @@ export class CustomersService {
   async payDue(id: string, dto: PayCustomerDueDto) {
     return this.prisma.$transaction(
       async (tx) => {
-      const customer = await tx.customer.findUnique({ where: { id } });
-      if (!customer) {
-        throw new NotFoundException(`Customer "${id}" not found`);
-      }
+        const customer = await tx.customer.findUnique({ where: { id } });
+        if (!customer) {
+          throw new NotFoundException(`Customer "${id}" not found`);
+        }
 
-      const currentDue = Number(customer.dueBalance);
-      if (currentDue <= 0) {
-        throw new BadRequestException('Customer has no outstanding due balance');
-      }
-      if (dto.amount > currentDue) {
-        throw new BadRequestException(
-          `Payment amount (${dto.amount}) exceeds outstanding due balance (${currentDue})`,
-        );
-      }
+        const currentDue = Number(customer.dueBalance);
+        if (currentDue <= 0) {
+          throw new BadRequestException(
+            'Customer has no outstanding due balance',
+          );
+        }
+        if (dto.amount > currentDue) {
+          throw new BadRequestException(
+            `Payment amount (${dto.amount}) exceeds outstanding due balance (${currentDue})`,
+          );
+        }
 
-      const openOrders = await tx.order.findMany({
-        where: {
-          customerId: id,
-          dueAmount: { gt: 0 },
-          paymentStatus: { in: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL] },
-        },
-        orderBy: { createdAt: 'asc' },
-      });
-
-      let remaining = dto.amount;
-      const settledOrderIds: string[] = [];
-
-      for (const order of openOrders) {
-        if (remaining <= 0) break;
-        const orderDue = Number(order.dueAmount);
-        const applied = Math.min(remaining, orderDue);
-        const nextDue = Number((orderDue - applied).toFixed(2));
-        const nextPaid = Number((Number(order.paidAmount) + applied).toFixed(2));
-
-        await tx.order.update({
-          where: { id: order.id },
-          data: {
-            paidAmount: nextPaid,
-            dueAmount: nextDue,
-            paymentStatus:
-              nextDue <= 0 ? PaymentStatus.PAID : PaymentStatus.PARTIAL,
+        const openOrders = await tx.order.findMany({
+          where: {
+            customerId: id,
+            dueAmount: { gt: 0 },
+            paymentStatus: {
+              in: [PaymentStatus.UNPAID, PaymentStatus.PARTIAL],
+            },
           },
+          orderBy: { createdAt: 'asc' },
         });
 
-        remaining = Number((remaining - applied).toFixed(2));
-        settledOrderIds.push(order.id);
-      }
+        let remaining = dto.amount;
+        const settledOrderIds: string[] = [];
 
-      const nextBalance = Number((currentDue - dto.amount).toFixed(2));
-      const updatedCustomer = await tx.customer.update({
-        where: { id },
-        data: { dueBalance: nextBalance },
-      });
+        for (const order of openOrders) {
+          if (remaining <= 0) break;
+          const orderDue = Number(order.dueAmount);
+          const applied = Math.min(remaining, orderDue);
+          const nextDue = Number((orderDue - applied).toFixed(2));
+          const nextPaid = Number(
+            (Number(order.paidAmount) + applied).toFixed(2),
+          );
 
-      return {
-        customer: updatedCustomer,
-        paidAmount: dto.amount,
-        previousDueBalance: currentDue,
-        newDueBalance: nextBalance,
-        settledOrderIds,
-      };
+          await tx.order.update({
+            where: { id: order.id },
+            data: {
+              paidAmount: nextPaid,
+              dueAmount: nextDue,
+              paymentStatus:
+                nextDue <= 0 ? PaymentStatus.PAID : PaymentStatus.PARTIAL,
+            },
+          });
+
+          remaining = Number((remaining - applied).toFixed(2));
+          settledOrderIds.push(order.id);
+        }
+
+        const nextBalance = Number((currentDue - dto.amount).toFixed(2));
+        const updatedCustomer = await tx.customer.update({
+          where: { id },
+          data: { dueBalance: nextBalance },
+        });
+
+        return {
+          customer: updatedCustomer,
+          paidAmount: dto.amount,
+          previousDueBalance: currentDue,
+          newDueBalance: nextBalance,
+          settledOrderIds,
+        };
       },
       { maxWait: 10_000, timeout: 20_000 },
     );

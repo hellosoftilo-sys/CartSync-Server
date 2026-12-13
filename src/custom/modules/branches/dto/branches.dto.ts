@@ -8,7 +8,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
-import { BranchType } from '../../../../generated/prisma/client.js';
+import { BranchType } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto.js';
 
 export class CreateBranchDto {

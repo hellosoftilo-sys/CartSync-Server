@@ -1,11 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  AiProvider,
-  AiStudioStyle,
-  LogoPosition,
-} from '../../../generated/prisma/client.js';
+import { AiProvider, AiStudioStyle, LogoPosition } from '@prisma/client';
 import {
   AiPhotoEnhancerService,
   GARMENT_PRESERVATION_PROMPT,
@@ -172,8 +168,7 @@ describe('AiPhotoEnhancerService', () => {
     const [geminiUrl, geminiInit] = fetchSpy.mock.calls[0];
     expect(String(geminiUrl)).toContain('generativelanguage.googleapis.com');
     const geminiHeaders = geminiInit?.headers as
-      | Record<string, string>
-      | undefined;
+      Record<string, string> | undefined;
     expect(geminiHeaders?.['x-goog-api-key']).toBe('AIzaGeminiSecret1234');
     const sentBody = JSON.parse(String(geminiInit?.body));
     expect(sentBody.contents[0].parts[0].text).toContain(
@@ -230,8 +225,7 @@ describe('AiPhotoEnhancerService', () => {
     const [openAiUrl, openAiInit] = fetchSpy.mock.calls[1];
     expect(String(openAiUrl)).toBe('https://api.openai.com/v1/images/edits');
     const openAiHeaders = openAiInit?.headers as
-      | Record<string, string>
-      | undefined;
+      Record<string, string> | undefined;
     expect(openAiHeaders?.Authorization).toBe('Bearer sk-openai-test-5678');
     expect(mediaServiceMock.upload).toHaveBeenCalledWith(
       expect.objectContaining({

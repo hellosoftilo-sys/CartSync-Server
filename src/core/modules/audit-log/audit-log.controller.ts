@@ -1,5 +1,5 @@
 import { Controller, Get, Param, ParseUUIDPipe, Query } from '@nestjs/common';
-import { Role } from '../../../generated/prisma/client.js';
+import { Role } from '@prisma/client';
 import { ResponseMessage, Roles } from '../../common/decorators/index.js';
 import { AuditLogService } from './audit-log.service.js';
 import { QueryAuditLogsDto } from './dto/audit-log.dto.js';

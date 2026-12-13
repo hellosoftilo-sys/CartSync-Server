@@ -3,7 +3,7 @@ import {
   AiProvider,
   AiStudioStyle,
   LogoPosition,
-} from '../../../generated/prisma/client.js';
+} from '@prisma/client';
 import { SettingsService } from './settings.service.js';
 
 describe('SettingsService', () => {
@@ -72,7 +72,7 @@ describe('SettingsService', () => {
 
     expect(result.hasAiApiKey).toBe(true);
     expect(result.aiApiKeyLast4).toBe('7890');
-    expect(result.aiApiKeyMasked).toBe('••••7890');
+    expect(result.aiApiKeyMasked).toBe('â€¢â€¢â€¢â€¢7890');
     expect((result as unknown as Record<string, unknown>).aiApiKey).toBeUndefined();
   });
 

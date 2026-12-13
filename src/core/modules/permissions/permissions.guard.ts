@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { Role } from '../../../generated/prisma/client.js';
+import { Role } from '@prisma/client';
 import {
   type AuthenticatedUser,
   IS_PUBLIC_KEY,
@@ -44,7 +44,9 @@ export class PermissionsGuard implements CanActivate {
     const user = request.user;
 
     if (!user) {
-      throw new ForbiddenException('Insufficient permissions for this resource');
+      throw new ForbiddenException(
+        'Insufficient permissions for this resource',
+      );
     }
 
     if (user.role === Role.SUPER_ADMIN) {
@@ -57,7 +59,9 @@ export class PermissionsGuard implements CanActivate {
     );
 
     if (!allowed) {
-      throw new ForbiddenException('Insufficient permissions for this resource');
+      throw new ForbiddenException(
+        'Insufficient permissions for this resource',
+      );
     }
 
     return true;

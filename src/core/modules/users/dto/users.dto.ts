@@ -10,7 +10,7 @@ import {
   MinLength,
   ValidateIf,
 } from 'class-validator';
-import { Role, UserStatus } from '../../../../generated/prisma/client.js';
+import { Role, UserStatus } from '@prisma/client';
 
 export class InviteUserDto {
   @IsString()

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { PaymentStatus } from '../../../generated/prisma/client.js';
+import { PaymentStatus } from '@prisma/client';
 import { CustomersService } from './customers.service.js';
 
 describe('CustomersService', () => {

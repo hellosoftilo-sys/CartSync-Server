@@ -14,7 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Role } from '../../../generated/prisma/client.js';
+import { Role } from '@prisma/client';
 import {
   type AuthenticatedUser,
   CurrentUser,

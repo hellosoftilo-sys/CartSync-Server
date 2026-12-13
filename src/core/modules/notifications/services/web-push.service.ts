@@ -48,11 +48,7 @@ export class WebPushService {
     };
   }
 
-  async subscribe(
-    userId: string,
-    dto: SubscribePushDto,
-    userAgent?: string,
-  ) {
+  async subscribe(userId: string, dto: SubscribePushDto, userAgent?: string) {
     return this.prisma.pushSubscription.upsert({
       where: { endpoint: dto.endpoint },
       create: {

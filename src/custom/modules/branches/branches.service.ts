@@ -3,7 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma/client.js';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import {
   CreateBranchDto,
@@ -100,7 +100,9 @@ export class BranchesService {
         where: { code, NOT: { id } },
       });
       if (conflict) {
-        throw new ConflictException(`Branch with code "${code}" already exists`);
+        throw new ConflictException(
+          `Branch with code "${code}" already exists`,
+        );
       }
     }
 

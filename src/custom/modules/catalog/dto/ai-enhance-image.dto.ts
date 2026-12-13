@@ -6,10 +6,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import {
-  AiStudioStyle,
-  LogoPosition,
-} from '../../../../generated/prisma/client.js';
+import { AiStudioStyle, LogoPosition } from '@prisma/client';
 
 export class AiEnhanceImageDto {
   @IsOptional()

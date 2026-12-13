@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, Role } from '../../../generated/prisma/client.js';
+import { Prisma, Role } from '@prisma/client';
 import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
@@ -63,7 +63,9 @@ export class CatalogService {
         where: { id: dto.parentId },
       });
       if (!parent) {
-        throw new NotFoundException(`Parent category "${dto.parentId}" not found`);
+        throw new NotFoundException(
+          `Parent category "${dto.parentId}" not found`,
+        );
       }
     }
 
@@ -138,7 +140,9 @@ export class CatalogService {
       where: { OR: [{ name }, { slug }] },
     });
     if (conflict) {
-      throw new ConflictException(`Brand "${name}" or slug "${slug}" already exists`);
+      throw new ConflictException(
+        `Brand "${name}" or slug "${slug}" already exists`,
+      );
     }
 
     return this.prisma.brand.create({
@@ -166,10 +170,7 @@ export class CatalogService {
       const conflict = await this.prisma.brand.findFirst({
         where: {
           NOT: { id },
-          OR: [
-            ...(name ? [{ name }] : []),
-            ...(slug ? [{ slug }] : []),
-          ],
+          OR: [...(name ? [{ name }] : []), ...(slug ? [{ slug }] : [])],
         },
       });
       if (conflict) {
@@ -222,7 +223,8 @@ export class CatalogService {
         galleryUrls: dto.galleryUrls ?? [],
         isOnlineVisible: dto.isOnlineVisible,
         isActive: dto.isActive,
-        variants: variantsData.length > 0 ? { create: variantsData } : undefined,
+        variants:
+          variantsData.length > 0 ? { create: variantsData } : undefined,
       },
       include: {
         category: true,
@@ -426,10 +428,7 @@ export class CatalogService {
       const conflict = await this.prisma.productVariant.findFirst({
         where: {
           NOT: { id: variantId },
-          OR: [
-            ...(sku ? [{ sku }] : []),
-            ...(barcode ? [{ barcode }] : []),
-          ],
+          OR: [...(sku ? [{ sku }] : []), ...(barcode ? [{ barcode }] : [])],
         },
       });
       if (conflict) {
@@ -476,7 +475,9 @@ export class CatalogService {
       },
     });
     if (!variant) {
-      throw new NotFoundException(`Variant with code "${normalized}" not found`);
+      throw new NotFoundException(
+        `Variant with code "${normalized}" not found`,
+      );
     }
     const canViewCost = await this.canViewCostPrice(user);
     return this.sanitizeVariantCostPrice(variant, canViewCost);
@@ -509,7 +510,9 @@ export class CatalogService {
         take: limit,
         include: {
           category: { select: { id: true, name: true, slug: true } },
-          brand: { select: { id: true, name: true, slug: true, logoUrl: true } },
+          brand: {
+            select: { id: true, name: true, slug: true, logoUrl: true },
+          },
           variants: {
             include: {
               inventories: {

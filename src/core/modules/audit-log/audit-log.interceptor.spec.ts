@@ -103,7 +103,10 @@ describe('AuditLogInterceptor', () => {
     const next: CallHandler = { handle: () => of({ ok: true }) };
 
     await firstValueFrom(
-      interceptor.intercept(createContext('POST', '/api/v1/auth/refresh-token'), next),
+      interceptor.intercept(
+        createContext('POST', '/api/v1/auth/refresh-token'),
+        next,
+      ),
     );
 
     expect(auditService.record).not.toHaveBeenCalled();

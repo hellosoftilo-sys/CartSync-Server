@@ -10,7 +10,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import type { Request } from 'express';
 import { appConfig } from '../../../config/app.config.js';
-import { UserStatus } from '../../../generated/prisma/client.js';
+import { UserStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AuthenticatedUser, IS_PUBLIC_KEY } from '../decorators/index.js';
 
@@ -99,8 +99,9 @@ export class JwtAuthGuard implements CanActivate {
   }
 
   private extractToken(request: Request): string | undefined {
-    const cookieToken = (request.cookies as Record<string, string | undefined> | undefined)
-      ?.accessToken;
+    const cookieToken = (
+      request.cookies as Record<string, string | undefined> | undefined
+    )?.accessToken;
     if (cookieToken) {
       return cookieToken;
     }

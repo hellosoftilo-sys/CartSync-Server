@@ -11,7 +11,7 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { Role } from '../../../generated/prisma/client.js';
+import { Role } from '@prisma/client';
 import {
   RequirePermissions,
   ResponseMessage,
@@ -55,10 +55,7 @@ export class BranchesController {
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
   @RequirePermissions('branches.update')
   @ResponseMessage('Branch updated successfully')
-  update(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: UpdateBranchDto,
-  ) {
+  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateBranchDto) {
     return this.branchesService.update(id, dto);
   }
 

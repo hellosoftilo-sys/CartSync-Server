@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { Role, UserStatus } from '../../../generated/prisma/client.js';
+import { Role, UserStatus } from '@prisma/client';
 import type { AuthenticatedUser } from '../../common/decorators/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 
@@ -22,9 +22,9 @@ export class DashboardService {
     user: AuthenticatedUser,
     requestedScope?: DashboardScope,
   ): Promise<IDashboardStat[]> {
-    const isAdmin =
-      user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN;
-    const scope: DashboardScope = requestedScope ?? (isAdmin ? 'admin' : 'user');
+    const isAdmin = user.role === Role.SUPER_ADMIN || user.role === Role.ADMIN;
+    const scope: DashboardScope =
+      requestedScope ?? (isAdmin ? 'admin' : 'user');
 
     if (scope === 'admin') {
       if (!isAdmin) {

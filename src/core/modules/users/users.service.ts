@@ -10,12 +10,7 @@ import {
 import type { ConfigType } from '@nestjs/config';
 import { randomBytes } from 'node:crypto';
 import { appConfig } from '../../../config/app.config.js';
-import {
-  NotificationChannel,
-  Prisma,
-  Role,
-  UserStatus,
-} from '../../../generated/prisma/client.js';
+import { NotificationChannel, Prisma, Role, UserStatus } from '@prisma/client';
 import type { AuthenticatedUser } from '../../common/decorators/index.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { SafeUser } from '../auth/auth.service.js';
@@ -134,7 +129,9 @@ export class UsersService {
   ): Promise<InviteDispatchResult> {
     const targetRole = dto.role ?? Role.USER;
     if (targetRole === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
-      throw new ForbiddenException('Only SUPER_ADMIN can create SUPER_ADMIN accounts');
+      throw new ForbiddenException(
+        'Only SUPER_ADMIN can create SUPER_ADMIN accounts',
+      );
     }
 
     const email = dto.email.toLowerCase().trim();
@@ -216,7 +213,9 @@ export class UsersService {
       (existing.role === Role.SUPER_ADMIN || dto.role === Role.SUPER_ADMIN) &&
       actor.role !== Role.SUPER_ADMIN
     ) {
-      throw new ForbiddenException('Only SUPER_ADMIN can modify SUPER_ADMIN accounts');
+      throw new ForbiddenException(
+        'Only SUPER_ADMIN can modify SUPER_ADMIN accounts',
+      );
     }
 
     if (
@@ -259,7 +258,9 @@ export class UsersService {
     }
 
     if (existing.role === Role.SUPER_ADMIN && actor.role !== Role.SUPER_ADMIN) {
-      throw new ForbiddenException('Only SUPER_ADMIN can delete SUPER_ADMIN accounts');
+      throw new ForbiddenException(
+        'Only SUPER_ADMIN can delete SUPER_ADMIN accounts',
+      );
     }
 
     await this.prisma.user.delete({ where: { id } });

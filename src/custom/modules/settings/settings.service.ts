@@ -11,7 +11,7 @@ import {
   AiStudioStyle,
   LogoPosition,
   type StoreSettings,
-} from '../../../generated/prisma/client.js';
+} from '@prisma/client';
 import type { UpdateAiSettingsDto } from './dto/ai-settings.dto.js';
 
 export const DEFAULT_STORE_SETTINGS_ID = 'default';
@@ -47,7 +47,9 @@ export class SettingsService {
     private readonly config: ConfigType<typeof appConfig>,
   ) {}
 
-  private extractLast4(row: Pick<StoreSettings, 'aiApiKey' | 'aiApiKeyLast4'>): string | null {
+  private extractLast4(
+    row: Pick<StoreSettings, 'aiApiKey' | 'aiApiKeyLast4'>,
+  ): string | null {
     if (!row.aiApiKey) {
       return null;
     }
@@ -60,7 +62,9 @@ export class SettingsService {
       const decrypted = decryptSecret(row.aiApiKey, this.config.encryptionKey);
       return decrypted ? decrypted.slice(-4) : null;
     } catch {
-      this.logger.warn('Unable to decrypt stored AI API key to derive last 4 characters');
+      this.logger.warn(
+        'Unable to decrypt stored AI API key to derive last 4 characters',
+      );
       return null;
     }
   }
@@ -89,8 +93,8 @@ export class SettingsService {
       aiApiKeyLast4: last4,
       aiApiKeyMasked: hasAiApiKey
         ? last4
-          ? `••••${last4}`
-          : '••••••••'
+          ? `â€¢â€¢â€¢â€¢${last4}`
+          : 'â€¢â€¢â€¢â€¢â€¢â€¢â€¢â€¢'
         : null,
       aiDefaultStyle: row.aiDefaultStyle,
       autoBrandLogoOverlay: row.autoBrandLogoOverlay,
@@ -119,13 +123,17 @@ export class SettingsService {
     if (dto.clearAiApiKey === true || dto.aiApiKey === null) {
       encryptedApiKey = null;
       apiKeyLast4 = null;
-    } else if (typeof dto.aiApiKey === 'string' && dto.aiApiKey.trim().length > 0) {
+    } else if (
+      typeof dto.aiApiKey === 'string' &&
+      dto.aiApiKey.trim().length > 0
+    ) {
       const trimmedKey = dto.aiApiKey.trim();
       encryptedApiKey = encryptSecret(trimmedKey, this.config.encryptionKey);
       apiKeyLast4 = trimmedKey.slice(-4);
     }
 
-    const aiProvider = dto.aiProvider ?? existing?.aiProvider ?? AiProvider.NONE;
+    const aiProvider =
+      dto.aiProvider ?? existing?.aiProvider ?? AiProvider.NONE;
     const aiDefaultStyle =
       dto.aiDefaultStyle ??
       existing?.aiDefaultStyle ??
@@ -183,7 +191,8 @@ export class SettingsService {
 
     let decryptedKey: string | null = null;
     if (row.aiApiKey) {
-      decryptedKey = decryptSecret(row.aiApiKey, this.config.encryptionKey) || null;
+      decryptedKey =
+        decryptSecret(row.aiApiKey, this.config.encryptionKey) || null;
     }
 
     return {

@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import type { PrismaClient } from '../../../../generated/prisma/client.js';
+import type { PrismaClient } from '@prisma/client';
 
 /**
  * Generate a 12-digit numeric barcode string (e.g. "482910384712").

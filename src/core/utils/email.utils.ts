@@ -72,7 +72,9 @@ export class EmailService {
     await this.dispatchEmail(payload.to, subject, html);
   }
 
-  async sendPasswordResetEmail(payload: PasswordResetEmailPayload): Promise<void> {
+  async sendPasswordResetEmail(
+    payload: PasswordResetEmailPayload,
+  ): Promise<void> {
     const resetUrl = `${this.config.frontendUrl}/reset-password?token=${encodeURIComponent(payload.resetToken)}`;
     const subject = `Reset your ${this.config.appName} password`;
     const html = `

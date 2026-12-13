@@ -10,7 +10,7 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { StockMovementType } from '../../../../generated/prisma/client.js';
+import { StockMovementType } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto.js';
 
 export class RecordStockMovementDto {

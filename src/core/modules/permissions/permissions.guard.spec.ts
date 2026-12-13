@@ -1,8 +1,11 @@
 import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
-import { Role, UserStatus } from '../../../generated/prisma/client.js';
-import { IS_PUBLIC_KEY, PERMISSIONS_KEY } from '../../common/decorators/index.js';
+import { Role, UserStatus } from '@prisma/client';
+import {
+  IS_PUBLIC_KEY,
+  PERMISSIONS_KEY,
+} from '../../common/decorators/index.js';
 import { PermissionsGuard } from './permissions.guard.js';
 import type { PermissionsService } from './permissions.service.js';
 
@@ -54,7 +57,9 @@ describe('PermissionsGuard', () => {
 
     const guard = new PermissionsGuard(reflector, permissionsService);
 
-    await expect(guard.canActivate(createContext(Role.USER))).resolves.toBe(true);
+    await expect(guard.canActivate(createContext(Role.USER))).resolves.toBe(
+      true,
+    );
     expect(permissionsService.hasAllPermissions).not.toHaveBeenCalled();
   });
 
@@ -86,10 +91,13 @@ describe('PermissionsGuard', () => {
 
     const guard = new PermissionsGuard(reflector, permissionsService);
 
-    await expect(guard.canActivate(createContext(Role.USER))).resolves.toBe(true);
-    expect(permissionsService.hasAllPermissions).toHaveBeenCalledWith('user-1', [
-      'sales.create',
-    ]);
+    await expect(guard.canActivate(createContext(Role.USER))).resolves.toBe(
+      true,
+    );
+    expect(permissionsService.hasAllPermissions).toHaveBeenCalledWith(
+      'user-1',
+      ['sales.create'],
+    );
   });
 
   it('throws ForbiddenException when user lacks required permissions or is missing', async () => {

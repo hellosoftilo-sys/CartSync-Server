@@ -8,7 +8,7 @@ import {
   SalesChannel,
   StockMovementType,
   UserStatus,
-} from '../../../generated/prisma/client.js';
+} from '@prisma/client';
 import { CustomersService } from '../customers/customers.service.js';
 import { OrdersService } from './orders.service.js';
 

@@ -1,6 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { Prisma } from '../../../../generated/prisma/client.js';
+import { Prisma } from '@prisma/client';
 
 export interface DmmfFieldLike {
   name: string;
@@ -56,7 +56,10 @@ export function toPrismaDelegateKey(modelName: string): string {
  * Checks whether a PrismaClient (or transaction client) exposes a working delegate
  * with a `findMany` method for the given camelCase delegate key.
  */
-export function hasPrismaDelegate(prisma: unknown, delegateKey: string): boolean {
+export function hasPrismaDelegate(
+  prisma: unknown,
+  delegateKey: string,
+): boolean {
   if (!prisma || typeof prisma !== 'object') {
     return false;
   }
@@ -133,7 +136,8 @@ export function parsePrismaSchemaModels(schemaSource: string): DmmfModelLike[] {
         continue;
       }
 
-      const [, fieldName, fieldType, modifier = '', attributes = ''] = fieldMatch;
+      const [, fieldName, fieldType, modifier = '', attributes = ''] =
+        fieldMatch;
       const isList = modifier === '[]';
       const isRequired = modifier !== '?';
       const isRelation = knownModelNames.has(fieldType);
@@ -368,8 +372,8 @@ export function buildPrismaDependencyPlan(
     }
   }
 
-  const orderedModels = sortedModelNames.map(
-    (name) => discoveredByName.get(name)!,
+  const orderedModels = sortedModelNames.map((name) =>
+    discoveredByName.get(name)!,
   );
   const insertOrder = orderedModels.map((m) => m.delegateKey);
   const deleteOrder = [...insertOrder].reverse();

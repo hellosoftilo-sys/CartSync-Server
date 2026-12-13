@@ -26,7 +26,8 @@ const DEFAULT_THROTTLE: ThrottleConfig = {
 
 export const Throttle = (
   options: ThrottleOptions,
-): MethodDecorator & ClassDecorator => SetMetadata(THROTTLE_OPTIONS_KEY, options);
+): MethodDecorator & ClassDecorator =>
+  SetMetadata(THROTTLE_OPTIONS_KEY, options);
 
 export const SkipThrottle = (
   skip: Record<string, boolean> | boolean = true,

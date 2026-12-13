@@ -11,7 +11,7 @@ import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { appConfig } from '../../../config/app.config.js';
-import { Role, UserStatus } from '../../../generated/prisma/client.js';
+import { Role, UserStatus } from '@prisma/client';
 import type { JwtPayload } from '../../common/guards/jwt-auth.guard.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { EmailService } from '../../utils/email.utils.js';
@@ -104,7 +104,11 @@ export class AuthService {
       throw new UnauthorizedException('Your account is inactive');
     }
 
-    const tokens = await this.issueAndPersistTokens(user.id, user.email, user.role);
+    const tokens = await this.issueAndPersistTokens(
+      user.id,
+      user.email,
+      user.role,
+    );
     const updatedUser = await this.prisma.user.update({
       where: { id: user.id },
       data: {
@@ -116,7 +120,9 @@ export class AuthService {
     return { user: updatedUser, tokens };
   }
 
-  async register(dto: RegisterDto): Promise<{ user: SafeUser; tokens: AuthTokens }> {
+  async register(
+    dto: RegisterDto,
+  ): Promise<{ user: SafeUser; tokens: AuthTokens }> {
     if (!this.config.features.allowPublicRegistration) {
       throw new ForbiddenException('Public registration is disabled');
     }
@@ -140,7 +146,11 @@ export class AuthService {
       select: SAFE_USER_SELECT,
     });
 
-    const tokens = await this.issueAndPersistTokens(user.id, user.email, user.role);
+    const tokens = await this.issueAndPersistTokens(
+      user.id,
+      user.email,
+      user.role,
+    );
     return { user, tokens };
   }
 
@@ -186,7 +196,11 @@ export class AuthService {
       throw new UnauthorizedException('Your account is inactive');
     }
 
-    const tokens = await this.issueAndPersistTokens(user.id, user.email, user.role);
+    const tokens = await this.issueAndPersistTokens(
+      user.id,
+      user.email,
+      user.role,
+    );
     const safeUser: SafeUser = {
       id: user.id,
       email: user.email,
@@ -232,7 +246,10 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
 
-    const isValid = await bcrypt.compare(dto.currentPassword, user.passwordHash);
+    const isValid = await bcrypt.compare(
+      dto.currentPassword,
+      user.passwordHash,
+    );
     if (!isValid) {
       throw new BadRequestException('Current password is incorrect');
     }
@@ -353,8 +370,18 @@ export class AuthService {
     email: string,
     role: Role,
   ): Promise<AuthTokens> {
-    const accessPayload: JwtPayload = { sub: userId, email, role, type: 'access' };
-    const refreshPayload: JwtPayload = { sub: userId, email, role, type: 'refresh' };
+    const accessPayload: JwtPayload = {
+      sub: userId,
+      email,
+      role,
+      type: 'access',
+    };
+    const refreshPayload: JwtPayload = {
+      sub: userId,
+      email,
+      role,
+      type: 'refresh',
+    };
 
     const [accessToken, refreshToken] = await Promise.all([
       this.jwtService.signAsync(accessPayload, {

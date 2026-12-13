@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Prisma } from '../../../generated/prisma/client.js';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { QueryAuditLogsDto } from './dto/audit-log.dto.js';
 
@@ -180,7 +180,11 @@ export class AuditLogService {
     value: unknown,
     depth = 0,
   ): Prisma.InputJsonValue | undefined {
-    if (value === undefined || typeof value === 'function' || typeof value === 'symbol') {
+    if (
+      value === undefined ||
+      typeof value === 'function' ||
+      typeof value === 'symbol'
+    ) {
       return undefined;
     }
     if (value === null) {

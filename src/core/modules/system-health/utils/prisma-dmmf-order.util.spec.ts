@@ -94,7 +94,12 @@ describe('prisma-dmmf-order.util', () => {
         name: 'Category',
         fields: [
           { name: 'id', kind: 'scalar', type: 'String', isId: true },
-          { name: 'parentId', kind: 'scalar', type: 'String', isRequired: false },
+          {
+            name: 'parentId',
+            kind: 'scalar',
+            type: 'String',
+            isRequired: false,
+          },
           {
             name: 'parent',
             kind: 'object',

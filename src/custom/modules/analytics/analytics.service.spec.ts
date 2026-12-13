@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  OrderStatus,
-  Role,
-  SalesChannel,
-  UserStatus,
-} from '../../../generated/prisma/client.js';
+import { OrderStatus, Role, SalesChannel, UserStatus } from '@prisma/client';
 import { AnalyticsService } from './analytics.service.js';
 
 describe('AnalyticsService', () => {

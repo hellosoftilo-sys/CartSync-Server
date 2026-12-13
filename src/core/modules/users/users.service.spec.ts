@@ -1,11 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '../../../config/app.config.js';
-import {
-  NotificationChannel,
-  Role,
-  UserStatus,
-} from '../../../generated/prisma/client.js';
+import { NotificationChannel, Role, UserStatus } from '@prisma/client';
 import type { AuthenticatedUser } from '../../common/decorators/index.js';
 import { UsersService } from './users.service.js';
 

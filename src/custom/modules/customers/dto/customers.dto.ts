@@ -11,7 +11,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { PaymentMethod } from '../../../../generated/prisma/client.js';
+import { PaymentMethod } from '@prisma/client';
 import { PaginationQueryDto } from '../../../common/dto/pagination-query.dto.js';
 
 export class CreateCustomerDto {

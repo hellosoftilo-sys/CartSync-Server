@@ -1,9 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  StockMovementType,
-  TransferStatus,
-} from '../../../generated/prisma/client.js';
+import { StockMovementType, TransferStatus } from '@prisma/client';
 import { StockTransfersService } from './stock-transfers.service.js';
 
 describe('StockTransfersService', () => {

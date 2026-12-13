@@ -121,8 +121,8 @@ export const appConfig = registerAs('app', (): AppConfig => {
     frontendUrl: origins[0] ?? 'http://localhost:3001',
     features: {
       allowPublicRegistration:
-        (process.env.ALLOW_PUBLIC_REGISTRATION ?? 'false').toLowerCase() === 'true' ||
-        process.env.ALLOW_PUBLIC_REGISTRATION === '1',
+        (process.env.ALLOW_PUBLIC_REGISTRATION ?? 'false').toLowerCase() ===
+          'true' || process.env.ALLOW_PUBLIC_REGISTRATION === '1',
     },
     cors: {
       origin: origins,

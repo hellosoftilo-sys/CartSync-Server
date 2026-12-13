@@ -12,7 +12,7 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { PermissionEffect } from '../../../../generated/prisma/client.js';
+import { PermissionEffect } from '@prisma/client';
 
 export class QueryPermissionsDto {
   @IsOptional()

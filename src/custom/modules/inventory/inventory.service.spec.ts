@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { Role, StockMovementType, UserStatus } from '../../../generated/prisma/client.js';
+import { Role, StockMovementType, UserStatus } from '@prisma/client';
 import { InventoryService } from './inventory.service.js';
 
 function makeTxMock(initial: { stockQty: number; reservedQty: number }) {

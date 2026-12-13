@@ -12,11 +12,7 @@ import sharp from 'sharp';
 import { appConfig } from '../../../config/app.config.js';
 import type { UploadedMediaFile } from '../../../core/modules/media/interfaces/storage-provider.interface.js';
 import { MediaService } from '../../../core/modules/media/media.service.js';
-import {
-  AiProvider,
-  AiStudioStyle,
-  LogoPosition,
-} from '../../../generated/prisma/client.js';
+import { AiProvider, AiStudioStyle, LogoPosition } from '@prisma/client';
 import { SettingsService } from '../settings/settings.service.js';
 import type { AiEnhanceImageDto } from './dto/ai-enhance-image.dto.js';
 
@@ -372,11 +368,19 @@ export class AiPhotoEnhancerService {
     const baseWidth = baseMeta.width ?? 1024;
     const baseHeight = baseMeta.height ?? 1024;
 
-    const maxLogoWidth = Math.min(220, Math.max(48, Math.round(baseWidth * 0.16)));
-    const maxLogoHeight = Math.min(120, Math.max(32, Math.round(baseHeight * 0.12)));
+    const maxLogoWidth = Math.min(
+      220,
+      Math.max(48, Math.round(baseWidth * 0.16)),
+    );
+    const maxLogoHeight = Math.min(
+      120,
+      Math.max(32, Math.round(baseHeight * 0.12)),
+    );
 
     const opacityAlpha = Math.round(255 * 0.85);
-    const { data: logoPngBuffer, info: logoInfo } = await sharp(logoImage.buffer)
+    const { data: logoPngBuffer, info: logoInfo } = await sharp(
+      logoImage.buffer,
+    )
       .resize({
         width: maxLogoWidth,
         height: maxLogoHeight,

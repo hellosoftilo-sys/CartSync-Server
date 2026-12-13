@@ -1,15 +1,7 @@
-import {
-  Inject,
-  Injectable,
-  Logger,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
 import { appConfig } from '../../../../config/app.config.js';
-import {
-  NotificationChannel,
-  type Prisma,
-} from '../../../../generated/prisma/client.js';
+import { NotificationChannel, type Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { QueryNotificationsDto } from '../dto/notifications.dto.js';
 import { EmailTemplateService } from './email-template.service.js';
@@ -58,7 +50,9 @@ export class NotificationService {
    * Simultaneously fans out to In-App (PostgreSQL), Web Push (VAPID), and
    * Dashboard-configured SMTP Email with event-based multi-recipient routing.
    */
-  async dispatch(options: DispatchNotificationOptions): Promise<DispatchResult> {
+  async dispatch(
+    options: DispatchNotificationOptions,
+  ): Promise<DispatchResult> {
     const targetUserIds = this.resolveTargetUserIds(
       options.userId,
       options.userIds,
@@ -238,8 +232,7 @@ export class NotificationService {
         type: data.type,
         link: data.link ?? null,
         metadata: (data.metadata ?? undefined) as
-          | Prisma.InputJsonValue
-          | undefined,
+          Prisma.InputJsonValue | undefined,
       })),
     });
 
@@ -334,7 +327,9 @@ export class NotificationService {
     const bcc = Array.from(bccSet);
 
     if (to.length === 0 && cc.length === 0 && bcc.length === 0) {
-      this.logger.debug('No email recipients resolved; skipping email dispatch.');
+      this.logger.debug(
+        'No email recipients resolved; skipping email dispatch.',
+      );
       return false;
     }
 

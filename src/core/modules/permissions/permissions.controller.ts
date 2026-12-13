@@ -10,7 +10,7 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { Role } from '../../../generated/prisma/client.js';
+import { Role } from '@prisma/client';
 import {
   type AuthenticatedUser,
   CurrentUser,

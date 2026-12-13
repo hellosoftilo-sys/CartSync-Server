@@ -6,7 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
-import { PermissionEffect, Role } from '../../../generated/prisma/client.js';
+import { PermissionEffect, Role } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import type {
   CreateCustomRoleDto,
@@ -193,7 +193,9 @@ export class PermissionsService {
             slug: user.customRole.slug,
           }
         : null,
-      rolePermissions: [...rolePermissionSet].sort((a, b) => a.localeCompare(b)),
+      rolePermissions: [...rolePermissionSet].sort((a, b) =>
+        a.localeCompare(b),
+      ),
       overrides: overrides.sort((a, b) => a.key.localeCompare(b.key)),
       effectivePermissions: [...effectiveSet].sort((a, b) =>
         a.localeCompare(b),
@@ -215,7 +217,9 @@ export class PermissionsService {
               { key: { contains: search, mode: 'insensitive' as const } },
               { label: { contains: search, mode: 'insensitive' as const } },
               { module: { contains: search, mode: 'insensitive' as const } },
-              { description: { contains: search, mode: 'insensitive' as const } },
+              {
+                description: { contains: search, mode: 'insensitive' as const },
+              },
             ],
           }
         : {}),
@@ -561,7 +565,9 @@ export class PermissionsService {
   }
 
   private async resolvePermissionsByKeys(rawKeys: string[]) {
-    const uniqueKeys = [...new Set(rawKeys.map((k) => k.trim()).filter(Boolean))];
+    const uniqueKeys = [
+      ...new Set(rawKeys.map((k) => k.trim()).filter(Boolean)),
+    ];
     if (uniqueKeys.length === 0) {
       return [];
     }

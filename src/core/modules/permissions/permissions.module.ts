@@ -10,11 +10,7 @@ import { RolesController } from './roles.controller.js';
 @Module({
   imports: [DiscoveryModule],
   controllers: [PermissionsController, RolesController],
-  providers: [
-    PermissionsService,
-    PermissionDiscoveryService,
-    PermissionsGuard,
-  ],
+  providers: [PermissionsService, PermissionDiscoveryService, PermissionsGuard],
   exports: [PermissionsService, PermissionDiscoveryService, PermissionsGuard],
 })
 export class PermissionsModule {}

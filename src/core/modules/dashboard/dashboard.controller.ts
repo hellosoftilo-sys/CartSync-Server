@@ -4,10 +4,7 @@ import {
   CurrentUser,
   ResponseMessage,
 } from '../../common/decorators/index.js';
-import {
-  type DashboardScope,
-  DashboardService,
-} from './dashboard.service.js';
+import { type DashboardScope, DashboardService } from './dashboard.service.js';
 
 @Controller('dashboard')
 export class DashboardController {

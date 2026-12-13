@@ -1,11 +1,11 @@
-import { HttpException, HttpStatus, type ExecutionContext } from '@nestjs/common';
+import {
+  HttpException,
+  HttpStatus,
+  type ExecutionContext,
+} from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  RateLimitGuard,
-  SkipThrottle,
-  Throttle,
-} from './rate-limit.guard.js';
+import { RateLimitGuard, SkipThrottle, Throttle } from './rate-limit.guard.js';
 
 function createContext(
   handler: (...args: unknown[]) => unknown,

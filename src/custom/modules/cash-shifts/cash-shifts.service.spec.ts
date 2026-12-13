@@ -1,10 +1,6 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  OrderStatus,
-  PaymentMethod,
-  PaymentStatus,
-} from '../../../generated/prisma/client.js';
+import { OrderStatus, PaymentMethod, PaymentStatus } from '@prisma/client';
 import { CashShiftsService } from './cash-shifts.service.js';
 
 describe('CashShiftsService', () => {
@@ -228,9 +224,7 @@ describe('CashShiftsService', () => {
         ]),
       },
       pettyCashExpense: {
-        findMany: vi
-          .fn()
-          .mockResolvedValue([{ amount: 200 }, { amount: 150 }]),
+        findMany: vi.fn().mockResolvedValue([{ amount: 200 }, { amount: 150 }]),
       },
     };
 

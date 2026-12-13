@@ -12,7 +12,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { PaymentMethod } from '../../../../generated/prisma/client.js';
+import { PaymentMethod } from '@prisma/client';
 
 export const RETURN_ITEM_CONDITIONS = ['RESELLABLE', 'DAMAGED'] as const;
 export type ReturnItemCondition = (typeof RETURN_ITEM_CONDITIONS)[number];

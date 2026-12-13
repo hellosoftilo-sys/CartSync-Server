@@ -1,7 +1,7 @@
 import { ForbiddenException, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { describe, expect, it } from 'vitest';
-import { Role, UserStatus } from '../../../generated/prisma/client.js';
+import { Role, UserStatus } from '@prisma/client';
 import { RolesGuard } from './roles.guard.js';
 
 function createContext(userRole?: Role): ExecutionContext {

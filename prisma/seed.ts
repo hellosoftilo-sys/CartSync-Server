@@ -6,7 +6,7 @@ import {
   Role,
   StockMovementType,
   UserStatus,
-} from '../src/generated/prisma/client.js';
+} from '@prisma/client';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {

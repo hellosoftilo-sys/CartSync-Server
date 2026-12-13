@@ -2,7 +2,7 @@ import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '../../../config/app.config.js';
-import { Role, UserStatus } from '../../../generated/prisma/client.js';
+import { Role, UserStatus } from '@prisma/client';
 import { AuthService } from './auth.service.js';
 
 describe('AuthService', () => {

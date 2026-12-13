@@ -4,7 +4,7 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
-import { PermissionEffect, Role } from '../../../generated/prisma/client.js';
+import { PermissionEffect, Role } from '@prisma/client';
 import type { PrismaService } from '../../database/prisma.service.js';
 import { PermissionsService } from './permissions.service.js';
 
@@ -153,7 +153,9 @@ describe('PermissionsService', () => {
           findFirst: vi.fn().mockResolvedValue(null),
         },
         permission: {
-          findMany: vi.fn().mockResolvedValue([{ id: 'p-1', key: 'users.view' }]),
+          findMany: vi
+            .fn()
+            .mockResolvedValue([{ id: 'p-1', key: 'users.view' }]),
         },
       } as unknown as PrismaService;
 
@@ -169,7 +171,9 @@ describe('PermissionsService', () => {
     it('prevents deleting system roles', async () => {
       const prisma = {
         customRole: {
-          findUnique: vi.fn().mockResolvedValue({ id: 'r-sys', isSystem: true }),
+          findUnique: vi
+            .fn()
+            .mockResolvedValue({ id: 'r-sys', isSystem: true }),
           delete: vi.fn(),
         },
       } as unknown as PrismaService;
