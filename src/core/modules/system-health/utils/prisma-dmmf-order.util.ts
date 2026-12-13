@@ -180,8 +180,8 @@ export function parsePrismaSchemaModels(schemaSource: string): DmmfModelLike[] {
 /**
  * Resolves schema model metadata from (in order):
  * 1. Explicit `options.dmmfModels`
- * 2. `Prisma.dmmf.datamodel.models` (if populated at runtime)
- * 3. `prisma/schema.prisma` (Prisma 7 `prisma-client` generator fallback)
+ * 2. `options.schemaPath` or `prisma/schema.prisma` (preserves `relationFromFields` stripped from Prisma 7 runtime DMMF)
+ * 3. `Prisma.dmmf.datamodel.models` (if populated at runtime)
  * 4. `prisma._runtimeDataModel.models` or delegate keys on `prisma`
  */
 function resolveRawModels(
@@ -190,16 +190,6 @@ function resolveRawModels(
 ): readonly DmmfModelLike[] {
   if (options?.dmmfModels && options.dmmfModels.length > 0) {
     return options.dmmfModels;
-  }
-
-  const runtimeDmmfModels = (
-    Prisma as unknown as {
-      dmmf?: { datamodel?: { models?: readonly DmmfModelLike[] } };
-    }
-  ).dmmf?.datamodel?.models;
-
-  if (Array.isArray(runtimeDmmfModels) && runtimeDmmfModels.length > 0) {
-    return runtimeDmmfModels;
   }
 
   const candidateSchemaPaths = options?.schemaPath
@@ -216,8 +206,18 @@ function resolveRawModels(
         }
       }
     } catch {
-      // Fall through to runtimeDataModel / delegate inspection
+      // Fall through to runtime DMMF / runtimeDataModel / delegate inspection
     }
+  }
+
+  const runtimeDmmfModels = (
+    Prisma as unknown as {
+      dmmf?: { datamodel?: { models?: readonly DmmfModelLike[] } };
+    }
+  ).dmmf?.datamodel?.models;
+
+  if (Array.isArray(runtimeDmmfModels) && runtimeDmmfModels.length > 0) {
+    return runtimeDmmfModels;
   }
 
   const runtimeDataModel = (
