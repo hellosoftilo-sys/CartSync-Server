@@ -140,7 +140,8 @@ export class StockTransfersService {
   }
 
   async dispatch(id: string, actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(
+      async (tx) => {
       const transfer = await tx.stockTransfer.findUnique({
         where: { id },
         include: { items: true },
@@ -171,11 +172,14 @@ export class StockTransfersService {
         data: { status: TransferStatus.IN_TRANSIT },
         include: { items: true },
       });
-    });
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
   }
 
   async receive(id: string, actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(
+      async (tx) => {
       const transfer = await tx.stockTransfer.findUnique({
         where: { id },
         include: { items: true },
@@ -206,11 +210,14 @@ export class StockTransfersService {
         data: { status: TransferStatus.RECEIVED },
         include: { items: true },
       });
-    });
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
   }
 
   async cancel(id: string, actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(
+      async (tx) => {
       const transfer = await tx.stockTransfer.findUnique({
         where: { id },
         include: { items: true },
@@ -247,6 +254,8 @@ export class StockTransfersService {
         data: { status: TransferStatus.CANCELLED },
         include: { items: true },
       });
-    });
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
   }
 }

@@ -189,7 +189,8 @@ export class CustomersService {
    * Settle customer due balance atomically and apply payment across open due orders (FIFO).
    */
   async payDue(id: string, dto: PayCustomerDueDto) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(
+      async (tx) => {
       const customer = await tx.customer.findUnique({ where: { id } });
       if (!customer) {
         throw new NotFoundException(`Customer "${id}" not found`);
@@ -251,6 +252,8 @@ export class CustomersService {
         newDueBalance: nextBalance,
         settledOrderIds,
       };
-    });
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
   }
 }

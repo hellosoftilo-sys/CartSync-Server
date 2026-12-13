@@ -228,106 +228,119 @@ export class OrdersService {
       }
     }
 
-    return this.prisma.$transaction(async (tx) => {
-      const branch = await tx.branch.findUnique({
-        where: { id: dto.branchId },
-        select: { id: true, isActive: true },
-      });
-      if (!branch || !branch.isActive) {
-        throw new NotFoundException(`Active branch "${dto.branchId}" not found`);
-      }
+    return this.prisma.$transaction(
+      async (tx) => {
+        const [branch, customer, prepared] = await Promise.all([
+          tx.branch.findUnique({
+            where: { id: dto.branchId },
+            select: { id: true, isActive: true },
+          }),
+          this.customersService.resolveCustomerInTx(tx, {
+            customerId: dto.customerId,
+            phone: dto.customerPhone,
+            name: dto.customerName,
+          }),
+          this.prepareOrderItems(tx, dto.items),
+        ]);
 
-      const customer = await this.customersService.resolveCustomerInTx(tx, {
-        customerId: dto.customerId,
-        phone: dto.customerPhone,
-        name: dto.customerName,
-      });
-
-      const { subtotal, preparedItems, aggregatedQty } =
-        await this.prepareOrderItems(tx, dto.items);
-
-      const discountAmount = dto.discountAmount ?? 0;
-      const taxAmount = dto.taxAmount ?? 0;
-      const grandTotal = this.roundMoney(
-        Math.max(0, subtotal - discountAmount + taxAmount),
-      );
-
-      const paymentMethod = dto.paymentMethod ?? PaymentMethod.CASH;
-      const payment = this.computePaymentAmounts({
-        grandTotal,
-        paymentMethod,
-        paidAmount: dto.paidAmount,
-        paymentDetails: dto.paymentDetails,
-      });
-
-      if (payment.dueAmount > 0 && !customer) {
-        throw new BadRequestException(
-          'A customer (customerId or customerPhone) is required for due or partial POS sales',
-        );
-      }
-
-      const invoiceNo = await this.generateInvoiceNo(tx);
-
-      for (const [variantId, quantity] of aggregatedQty.entries()) {
-        await this.inventoryService.applyMovementInTx(tx, {
-          branchId: dto.branchId,
-          variantId,
-          type: StockMovementType.POS_SALE,
-          quantity,
-          referenceId: invoiceNo,
-          note: `POS sale ${invoiceNo}`,
-          createdById: actorId,
-        });
-      }
-
-      if (customer && payment.dueAmount > 0) {
-        await tx.customer.update({
-          where: { id: customer.id },
-          data: { dueBalance: { increment: payment.dueAmount } },
-        });
-      }
-
-      if (customer && payment.paidAmount > 0) {
-        const earnedPts = Math.floor(payment.paidAmount / 100);
-        if (earnedPts > 0) {
-          await tx.customer.update({
-            where: { id: customer.id },
-            data: { loyaltyPts: { increment: earnedPts } },
-          });
+        if (!branch || !branch.isActive) {
+          throw new NotFoundException(`Active branch "${dto.branchId}" not found`);
         }
-      }
 
-      return tx.order.create({
-        data: {
-          invoiceNo,
-          channel: SalesChannel.POS,
-          status: OrderStatus.COMPLETED,
-          branchId: dto.branchId,
-          customerId: customer?.id,
-          subtotal,
-          discountAmount,
-          taxAmount,
-          deliveryCharge: 0,
+        const { subtotal, preparedItems, aggregatedQty } = prepared;
+
+        const discountAmount = dto.discountAmount ?? 0;
+        const taxAmount = dto.taxAmount ?? 0;
+        const grandTotal = this.roundMoney(
+          Math.max(0, subtotal - discountAmount + taxAmount),
+        );
+
+        const paymentMethod = dto.paymentMethod ?? PaymentMethod.CASH;
+        const payment = this.computePaymentAmounts({
           grandTotal,
-          paidAmount: payment.paidAmount,
-          changeAmount: payment.changeAmount,
-          dueAmount: payment.dueAmount,
           paymentMethod,
-          paymentStatus: payment.paymentStatus,
-          paymentDetails: dto.paymentDetails as unknown as
-            | Prisma.InputJsonValue
-            | undefined,
-          note: dto.note,
-          createdById: actorId,
-          items: { create: preparedItems },
-        },
-        include: {
-          branch: { select: { id: true, name: true, code: true } },
-          customer: true,
-          items: true,
-        },
-      });
-    });
+          paidAmount: dto.paidAmount,
+          paymentDetails: dto.paymentDetails,
+        });
+
+        if (payment.dueAmount > 0 && !customer) {
+          throw new BadRequestException(
+            'A customer (customerId or customerPhone) is required for due or partial POS sales',
+          );
+        }
+
+        const invoiceNo = await this.generateInvoiceNo(tx);
+
+        const postValidationWrites: Promise<unknown>[] = [
+          ...aggregatedQty.entries(),
+        ].map(([variantId, quantity]) =>
+          this.inventoryService.applyMovementInTx(tx, {
+            branchId: dto.branchId,
+            variantId,
+            type: StockMovementType.POS_SALE,
+            quantity,
+            referenceId: invoiceNo,
+            note: `POS sale ${invoiceNo}`,
+            createdById: actorId,
+          }),
+        );
+
+        if (customer && payment.dueAmount > 0) {
+          postValidationWrites.push(
+            tx.customer.update({
+              where: { id: customer.id },
+              data: { dueBalance: { increment: payment.dueAmount } },
+            }),
+          );
+        }
+
+        if (customer && payment.paidAmount > 0) {
+          const earnedPts = Math.floor(payment.paidAmount / 100);
+          if (earnedPts > 0) {
+            postValidationWrites.push(
+              tx.customer.update({
+                where: { id: customer.id },
+                data: { loyaltyPts: { increment: earnedPts } },
+              }),
+            );
+          }
+        }
+
+        await Promise.all(postValidationWrites);
+
+        return tx.order.create({
+          data: {
+            invoiceNo,
+            channel: SalesChannel.POS,
+            status: OrderStatus.COMPLETED,
+            branchId: dto.branchId,
+            customerId: customer?.id,
+            subtotal,
+            discountAmount,
+            taxAmount,
+            deliveryCharge: 0,
+            grandTotal,
+            paidAmount: payment.paidAmount,
+            changeAmount: payment.changeAmount,
+            dueAmount: payment.dueAmount,
+            paymentMethod,
+            paymentStatus: payment.paymentStatus,
+            paymentDetails: dto.paymentDetails as unknown as
+              | Prisma.InputJsonValue
+              | undefined,
+            note: dto.note,
+            createdById: actorId,
+            items: { create: preparedItems },
+          },
+          include: {
+            branch: { select: { id: true, name: true, code: true } },
+            customer: true,
+            items: true,
+          },
+        });
+      },
+      { maxWait: 10_000, timeout: 25_000 },
+    );
   }
 
   /**
@@ -389,7 +402,8 @@ export class OrdersService {
    * - Creates Order in PENDING status
    */
   async createOnlineOrder(dto: CreateOnlineOrderDto, actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(
+      async (tx) => {
       const { subtotal, preparedItems, aggregatedQty } =
         await this.prepareOrderItems(tx, dto.items);
 
@@ -466,7 +480,9 @@ export class OrdersService {
           items: true,
         },
       });
-    });
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
   }
 
   /**
@@ -474,7 +490,8 @@ export class OrdersService {
    * stock reservations, fulfillment deductions, cancellations, and returns.
    */
   async updateStatus(id: string, dto: UpdateOrderStatusDto, actorId?: string) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(
+      async (tx) => {
       const order = await tx.order.findUnique({
         where: { id },
         include: { items: true },
@@ -574,7 +591,9 @@ export class OrdersService {
           items: true,
         },
       });
-    });
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
   }
 
   async findAll(query: QueryOrdersDto) {
@@ -672,7 +691,8 @@ export class OrdersService {
     dto: CreateOrderExchangeDto,
     userId?: string,
   ) {
-    return this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(
+      async (tx) => {
       const order = await tx.order.findUnique({
         where: { id: orderId },
         include: { items: true, customer: true },
@@ -1033,6 +1053,8 @@ export class OrdersService {
         note: dto.note ?? null,
         createdAt: exchangeRecord.createdAt,
       };
-    });
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
   }
 }

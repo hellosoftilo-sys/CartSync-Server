@@ -189,11 +189,13 @@ export class InventoryService {
   }
 
   async recordMovement(dto: RecordStockMovementDto, actorId?: string) {
-    return this.prisma.$transaction((tx) =>
-      this.applyMovementInTx(tx, {
-        ...dto,
-        createdById: actorId,
-      }),
+    return this.prisma.$transaction(
+      (tx) =>
+        this.applyMovementInTx(tx, {
+          ...dto,
+          createdById: actorId,
+        }),
+      { maxWait: 10_000, timeout: 20_000 },
     );
   }
 

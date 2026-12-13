@@ -434,17 +434,20 @@ export class PermissionsService {
       dto.permissionKeys,
     );
 
-    await this.prisma.$transaction(async (tx) => {
-      await tx.rolePermission.deleteMany({ where: { roleId: id } });
-      if (permissionRecords.length > 0) {
-        await tx.rolePermission.createMany({
-          data: permissionRecords.map((p) => ({
-            roleId: id,
-            permissionId: p.id,
-          })),
-        });
-      }
-    });
+    await this.prisma.$transaction(
+      async (tx) => {
+        await tx.rolePermission.deleteMany({ where: { roleId: id } });
+        if (permissionRecords.length > 0) {
+          await tx.rolePermission.createMany({
+            data: permissionRecords.map((p) => ({
+              roleId: id,
+              permissionId: p.id,
+            })),
+          });
+        }
+      },
+      { maxWait: 10_000, timeout: 20_000 },
+    );
 
     return this.getRole(id);
   }

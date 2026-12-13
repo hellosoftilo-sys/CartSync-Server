@@ -289,38 +289,7 @@ async function seedSuperAdmin(): Promise<void> {
   console.log(`Seeded SUPER_ADMIN account: ${email}`);
 }
 
-async function seedBranches() {
-  const hq = await prisma.branch.upsert({
-    where: { code: 'HQ-01' },
-    update: {},
-    create: {
-      name: 'Dhaka Flagship Store',
-      code: 'HQ-01',
-      type: BranchType.STORE,
-      phone: '+8801700000001',
-      address: 'Banani Road 11, Dhaka',
-      isOnlineFulfillment: true,
-      isActive: true,
-    },
-  });
 
-  const wh = await prisma.branch.upsert({
-    where: { code: 'WH-01' },
-    update: {},
-    create: {
-      name: 'Central Fulfillment Warehouse',
-      code: 'WH-01',
-      type: BranchType.WAREHOUSE,
-      phone: '+8801700000002',
-      address: 'Tejgaon Industrial Area, Dhaka',
-      isOnlineFulfillment: true,
-      isActive: true,
-    },
-  });
-
-  console.log('Seeded branches: HQ-01, WH-01');
-  return { hq, wh };
-}
 
 async function seedCategories() {
   const definitions = [
@@ -539,9 +508,9 @@ async function main(): Promise<void> {
   await seedPermissionsAndRoles();
   await seedSuperAdmin();
   await seedEmailTemplates();
-  const { hq, wh } = await seedBranches();
+
   const categories = await seedCategories();
-  await seedCatalogAndInventory(hq.id, wh.id, categories);
+
 }
 
 main()
