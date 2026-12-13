@@ -141,3 +141,35 @@ On `push` to `main`, the `deploy` job runs automatically **only when** `VPS_HOST
 | `VPS_USER` | SSH user with access to the app directory and PM2 | `ubuntu` |
 | `VPS_SSH_KEY` | Private SSH key (PEM/OpenSSH) matching `~/.ssh/authorized_keys` on the VPS | `-----BEGIN OPENSSH PRIVATE KEY-----...` |
 | `VPS_APP_DIR` | Absolute path to the cloned backend repository on the VPS | `/var/www/fde-core-api` |
+
+---
+
+## 9. Vercel Serverless Deployment
+
+This repository includes `vercel.json`, `api/index.js`, and `src/vercel.ts` so the NestJS backend can also be deployed directly as a Vercel Serverless Function.
+
+### How It Works
+
+- `vercel.json` runs `prisma generate && nest build` (`pnpm run vercel-build`) so NestJS TypeScript decorator metadata (`emitDecoratorMetadata`) and Prisma's generated client are compiled into `dist/` before bundling.
+- `api/index.js` re-exports the compiled handler from `dist/vercel.js`, which caches the initialized Express instance across warm invocations.
+- All incoming routes rewrite to `/api/index`, preserving `/api/v1/*` and `/health`.
+
+### Required Vercel Environment Variables
+
+Configure these in **Vercel Project Settings → Environment Variables**:
+
+| Variable | Recommended Value | Notes |
+| --- | --- | --- |
+| `NODE_ENV` | `production` | Enables production cookie settings |
+| `DATABASE_URL` | Pooled PostgreSQL URL | Use a serverless/pooled connection string (Neon, Supabase, Prisma Postgres) |
+| `JWT_ACCESS_SECRET` | 32+ char random string | Required |
+| `JWT_REFRESH_SECRET` | 32+ char random string | Required |
+| `FRONTEND_URL` | `https://app.yourdomain.com` | Comma-separated allowed CORS origins |
+| `STORAGE_PROVIDER` | `cloudinary` or `s3` | **Required for uploads:** Vercel's `/var/task` filesystem is read-only (`local` storage will fail) |
+| `COOKIE_SECURE` | `true` | Required for HTTPS cookie delivery |
+
+### Serverless Caveats
+
+- **Database Migrations:** Run `pnpm exec prisma migrate deploy` against your production database before or as part of your release pipeline.
+- **Media Storage:** Do not use `STORAGE_PROVIDER=local` on Vercel; configure `cloudinary` or `s3` credentials instead.
+- **Scheduled Backups:** `@nestjs/schedule` cron timers are disabled when `process.env.VERCEL` is set, and `BackupService` defaults to `/tmp/backups` (ephemeral). Use your managed PostgreSQL provider's automated backups in production.

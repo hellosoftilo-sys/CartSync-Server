@@ -8,6 +8,7 @@ import {
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { createReadStream, type ReadStream } from 'node:fs';
 import * as fs from 'node:fs/promises';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import { gunzip, gzip } from 'node:zlib';
@@ -87,8 +88,14 @@ export class BackupService {
   private isOperationInProgress = false;
 
   constructor(private readonly prisma: PrismaService) {
-    const configuredDir = process.env.BACKUP_DIR?.trim() || 'backups';
-    this.backupDir = path.resolve(process.cwd(), configuredDir);
+    const configuredDir = process.env.BACKUP_DIR?.trim();
+    if (configuredDir) {
+      this.backupDir = path.resolve(process.cwd(), configuredDir);
+    } else if (process.env.VERCEL) {
+      this.backupDir = path.join(os.tmpdir(), 'backups');
+    } else {
+      this.backupDir = path.resolve(process.cwd(), 'backups');
+    }
   }
 
   getBackupDirectory(): string {

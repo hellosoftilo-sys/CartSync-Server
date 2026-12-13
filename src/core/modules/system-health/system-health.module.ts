@@ -6,7 +6,10 @@ import { SystemHealthService } from './services/system-health.service.js';
 import { SystemHealthController } from './system-health.controller.js';
 
 @Module({
-  imports: [ScheduleModule.forRoot(), PrismaModule],
+  imports: [
+    ...(process.env.VERCEL ? [] : [ScheduleModule.forRoot()]),
+    PrismaModule,
+  ],
   controllers: [SystemHealthController],
   providers: [SystemHealthService, BackupService],
   exports: [SystemHealthService, BackupService],

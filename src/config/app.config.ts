@@ -102,10 +102,12 @@ export const appConfig = registerAs('app', (): AppConfig => {
       : isProduction;
 
   const port = Number(process.env.PORT ?? 3000);
-  const appUrl = (process.env.APP_URL || `http://localhost:${port}`).replace(
-    /\/+$/,
-    '',
-  );
+  const vercelUrl =
+    process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  const fallbackAppUrl = vercelUrl
+    ? `https://${vercelUrl}`
+    : `http://localhost:${port}`;
+  const appUrl = (process.env.APP_URL || fallbackAppUrl).replace(/\/+$/, '');
   const storageProvider = (process.env.STORAGE_PROVIDER ??
     'local') as StorageProviderType;
   const maxFileSizeMb = Number(process.env.MAX_FILE_SIZE_MB ?? 10);

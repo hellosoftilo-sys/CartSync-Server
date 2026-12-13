@@ -11,7 +11,12 @@ export class PrismaService extends PrismaClient implements OnModuleInit, OnModul
 
   constructor(configService: ConfigService) {
     const connectionString = configService.getOrThrow<string>('DATABASE_URL');
-    const pool = new Pool({ connectionString });
+    const isServerless = Boolean(process.env.VERCEL);
+    const pool = new Pool({
+      connectionString,
+      max: isServerless ? 5 : 10,
+      idleTimeoutMillis: isServerless ? 10_000 : 30_000,
+    });
     const adapter = new PrismaPg(pool);
     super({ adapter });
     this.pool = pool;

@@ -15,7 +15,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ObserveModule.forRoot({
       appKey: process.env.OBSERVE_APP_KEY ?? '',
       appSecret: process.env.OBSERVE_APP_SECRET ?? '',
-      runtimeMetrics: !process.versions?.['webcontainer'],
+      runtimeMetrics:
+        !process.versions?.['webcontainer'] && !process.env.VERCEL,
       serviceId: 'fde-core-api',
       http: { ignore: ['/health'] },
     }),
