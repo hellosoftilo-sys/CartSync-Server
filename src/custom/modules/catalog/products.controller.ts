@@ -10,7 +10,10 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { Role } from '../../../generated/prisma/client.js';
 import {
   type AuthenticatedUser,
@@ -19,7 +22,10 @@ import {
   ResponseMessage,
   Roles,
 } from '../../../core/common/decorators/index.js';
+import type { UploadedMediaFile } from '../../../core/modules/media/interfaces/storage-provider.interface.js';
+import { AiPhotoEnhancerService } from './ai-photo-enhancer.service.js';
 import { CatalogService } from './catalog.service.js';
+import { AiEnhanceImageDto } from './dto/ai-enhance-image.dto.js';
 import {
   CreateProductDto,
   CreateProductVariantDto,
@@ -29,7 +35,10 @@ import {
 
 @Controller('products')
 export class ProductsController {
-  constructor(private readonly catalogService: CatalogService) {}
+  constructor(
+    private readonly catalogService: CatalogService,
+    private readonly aiPhotoEnhancerService: AiPhotoEnhancerService,
+  ) {}
 
   @Post()
   @Roles(Role.SUPER_ADMIN, Role.ADMIN)
@@ -87,6 +96,18 @@ export class ProductsController {
   @ResponseMessage('Product deactivated successfully')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.catalogService.removeProduct(id);
+  }
+
+  @Post('ai-enhance-image')
+  @RequirePermissions('catalog.manage')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file'))
+  @ResponseMessage('Product image enhanced successfully')
+  aiEnhanceImage(
+    @UploadedFile() file: UploadedMediaFile | undefined,
+    @Body() dto: AiEnhanceImageDto,
+  ) {
+    return this.aiPhotoEnhancerService.enhanceProductImage(file, dto);
   }
 
   @Post(':id/variants')

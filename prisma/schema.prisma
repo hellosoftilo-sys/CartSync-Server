@@ -570,3 +570,40 @@ model PettyCashExpense {
   @@index([shiftId])
   @@map("petty_cash_expenses")
 }
+
+// =============================================================================
+// Phase 4: Tenant Store Settings & BYOK AI Product Photo Enhancer
+// =============================================================================
+
+enum AiProvider {
+  GEMINI
+  OPENAI
+  NONE
+}
+
+enum AiStudioStyle {
+  CLEAN_STUDIO_WHITE
+  WARM_MINIMAL_BOUTIQUE
+  SOFT_GRAY_EDITORIAL
+}
+
+enum LogoPosition {
+  TOP_LEFT
+  TOP_RIGHT
+  BOTTOM_RIGHT
+}
+
+model StoreSettings {
+  id                   String        @id @default("default")
+  storeName            String?       @map("store_name")
+  storeLogoUrl         String?       @map("store_logo_url")
+  aiProvider           AiProvider    @default(NONE) @map("ai_provider")
+  aiApiKey             String?       @map("ai_api_key") // AES-256-GCM encrypted
+  aiApiKeyLast4        String?       @map("ai_api_key_last4")
+  aiDefaultStyle       AiStudioStyle @default(CLEAN_STUDIO_WHITE) @map("ai_default_style")
+  autoBrandLogoOverlay Boolean       @default(true) @map("auto_brand_logo_overlay")
+  logoPosition         LogoPosition  @default(BOTTOM_RIGHT) @map("logo_position")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+
+  @@map("store_settings")
+}

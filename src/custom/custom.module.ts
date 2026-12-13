@@ -6,6 +6,7 @@ import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { CustomersModule } from './modules/customers/customers.module.js';
 import { InventoryModule } from './modules/inventory/inventory.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
 import { StockTransfersModule } from './modules/stock-transfers/stock-transfers.module.js';
 
 /**
@@ -24,6 +25,7 @@ import { StockTransfersModule } from './modules/stock-transfers/stock-transfers.
     CustomersModule,
     OrdersModule,
     CashShiftsModule,
+    SettingsModule,
   ],
   providers: [],
   exports: [
@@ -35,6 +37,7 @@ import { StockTransfersModule } from './modules/stock-transfers/stock-transfers.
     CustomersModule,
     OrdersModule,
     CashShiftsModule,
+    SettingsModule,
   ],
 })
 export class CustomModule {}
