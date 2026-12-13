@@ -166,4 +166,50 @@ describe('SettingsService', () => {
     expect(resolved.aiApiKey).toBe(rawKey);
     expect(resolved.aiDefaultStyle).toBe(AiStudioStyle.SOFT_GRAY_EDITORIAL);
   });
+
+  it('returns default dead-stock store settings when no row exists', async () => {
+    prismaMock.storeSettings.findUnique.mockResolvedValue(null);
+
+    const result = await service.getStoreSettings();
+    expect(result).toEqual({
+      deadStockAlertDays: 60,
+      deadStockAlertEnabled: true,
+      lastDeadStockAlertAt: null,
+      updatedAt: null,
+    });
+  });
+
+  it('updates deadStockAlertDays and deadStockAlertEnabled', async () => {
+    prismaMock.storeSettings.findUnique.mockResolvedValue({
+      deadStockAlertDays: 60,
+      deadStockAlertEnabled: true,
+    });
+    const now = new Date('2026-12-14T00:00:00Z');
+    prismaMock.storeSettings.upsert.mockResolvedValue({
+      deadStockAlertDays: 90,
+      deadStockAlertEnabled: false,
+      lastDeadStockAlertAt: null,
+      updatedAt: now,
+    });
+
+    const result = await service.updateStoreSettings({
+      deadStockAlertDays: 90,
+      deadStockAlertEnabled: false,
+    });
+
+    expect(result).toEqual({
+      deadStockAlertDays: 90,
+      deadStockAlertEnabled: false,
+      lastDeadStockAlertAt: null,
+      updatedAt: now,
+    });
+    expect(prismaMock.storeSettings.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: {
+          deadStockAlertDays: 90,
+          deadStockAlertEnabled: false,
+        },
+      }),
+    );
+  });
 });

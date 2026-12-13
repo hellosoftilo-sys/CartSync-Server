@@ -326,6 +326,7 @@ model ProductVariant {
 
   @@index([barcode])
   @@index([sku])
+  @@index([productId, createdAt])
   @@map("product_variants")
 }
 
@@ -476,6 +477,8 @@ model Order {
 
   @@index([branchId, channel, createdAt])
   @@index([status])
+  @@index([status, createdAt])
+  @@index([branchId, status, createdAt])
   @@index([invoiceNo])
   @@map("orders")
 }
@@ -496,6 +499,8 @@ model OrderItem {
   discount     Decimal        @default(0) @db.Decimal(12, 2)
   totalPrice   Decimal        @db.Decimal(12, 2)
 
+  @@index([variantId])
+  @@index([orderId])
   @@map("order_items")
 }
 
@@ -601,9 +606,12 @@ model StoreSettings {
   aiApiKey             String?       @map("ai_api_key") // AES-256-GCM encrypted
   aiApiKeyLast4        String?       @map("ai_api_key_last4")
   aiDefaultStyle       AiStudioStyle @default(CLEAN_STUDIO_WHITE) @map("ai_default_style")
-  autoBrandLogoOverlay Boolean       @default(true) @map("auto_brand_logo_overlay")
-  logoPosition         LogoPosition  @default(BOTTOM_RIGHT) @map("logo_position")
-  updatedAt            DateTime      @updatedAt @map("updated_at")
+  autoBrandLogoOverlay  Boolean       @default(true) @map("auto_brand_logo_overlay")
+  logoPosition          LogoPosition  @default(BOTTOM_RIGHT) @map("logo_position")
+  deadStockAlertDays    Int           @default(60) @map("dead_stock_alert_days")
+  deadStockAlertEnabled Boolean       @default(true) @map("dead_stock_alert_enabled")
+  lastDeadStockAlertAt  DateTime?     @map("last_dead_stock_alert_at")
+  updatedAt             DateTime      @updatedAt @map("updated_at")
 
   @@map("store_settings")
 }

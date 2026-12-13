@@ -13,8 +13,16 @@ import {
   type StoreSettings,
 } from '@prisma/client';
 import type { UpdateAiSettingsDto } from './dto/ai-settings.dto.js';
+import type { UpdateStoreSettingsDto } from './dto/store-settings.dto.js';
 
 export const DEFAULT_STORE_SETTINGS_ID = 'default';
+
+export interface StoreSettingsView {
+  deadStockAlertDays: number;
+  deadStockAlertEnabled: boolean;
+  lastDeadStockAlertAt: Date | null;
+  updatedAt: Date | null;
+}
 
 export interface MaskedAiSettings {
   aiProvider: AiProvider;
@@ -102,6 +110,67 @@ export class SettingsService {
       storeLogoUrl: row.storeLogoUrl ?? null,
       updatedAt: row.updatedAt,
     };
+  }
+
+  async getStoreSettings(): Promise<StoreSettingsView> {
+    const row = await this.prisma.storeSettings.findUnique({
+      where: { id: DEFAULT_STORE_SETTINGS_ID },
+      select: {
+        deadStockAlertDays: true,
+        deadStockAlertEnabled: true,
+        lastDeadStockAlertAt: true,
+        updatedAt: true,
+      },
+    });
+
+    if (!row) {
+      return {
+        deadStockAlertDays: 60,
+        deadStockAlertEnabled: true,
+        lastDeadStockAlertAt: null,
+        updatedAt: null,
+      };
+    }
+
+    return row;
+  }
+
+  async updateStoreSettings(
+    dto: UpdateStoreSettingsDto,
+  ): Promise<StoreSettingsView> {
+    const existing = await this.prisma.storeSettings.findUnique({
+      where: { id: DEFAULT_STORE_SETTINGS_ID },
+      select: {
+        deadStockAlertDays: true,
+        deadStockAlertEnabled: true,
+      },
+    });
+
+    const deadStockAlertDays =
+      dto.deadStockAlertDays ?? existing?.deadStockAlertDays ?? 60;
+    const deadStockAlertEnabled =
+      dto.deadStockAlertEnabled ?? existing?.deadStockAlertEnabled ?? true;
+
+    const saved = await this.prisma.storeSettings.upsert({
+      where: { id: DEFAULT_STORE_SETTINGS_ID },
+      create: {
+        id: DEFAULT_STORE_SETTINGS_ID,
+        deadStockAlertDays,
+        deadStockAlertEnabled,
+      },
+      update: {
+        deadStockAlertDays,
+        deadStockAlertEnabled,
+      },
+      select: {
+        deadStockAlertDays: true,
+        deadStockAlertEnabled: true,
+        lastDeadStockAlertAt: true,
+        updatedAt: true,
+      },
+    });
+
+    return saved;
   }
 
   async getAiSettings(): Promise<MaskedAiSettings> {
