@@ -3,7 +3,7 @@
   "functions": {
     "api/index.ts": {
       "maxDuration": 30,
-      "includeFiles": "prisma/schema.prisma"
+      "includeFiles": "{prisma/**,src/generated/**}"
     }
   },
   "rewrites": [
