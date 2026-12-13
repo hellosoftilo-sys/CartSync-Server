@@ -10,7 +10,6 @@ import {
   Res,
 } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
-import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { appConfig } from '../../../config/app.config.js';
 import {
@@ -19,6 +18,7 @@ import {
   Public,
   ResponseMessage,
 } from '../../common/decorators/index.js';
+import { Throttle } from '../../common/guards/rate-limit.guard.js';
 import {
   clearAuthCookies,
   REFRESH_TOKEN_COOKIE,

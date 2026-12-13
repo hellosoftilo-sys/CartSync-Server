@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
-import { SkipThrottle } from '@nestjs/throttler';
 import { AppService } from './app.service.js';
 import { Public, ResponseMessage } from './core/common/decorators/index.js';
+import { SkipThrottle } from './core/common/guards/rate-limit.guard.js';
 
 @Controller()
 export class AppController {
