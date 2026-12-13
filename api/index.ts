@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import type { Request, Response } from 'express';
 import { createApp } from '../src/app.setup.js';
 
@@ -37,6 +38,16 @@ export default async function handler(
   req: Request,
   res: Response,
 ): Promise<void> {
-  const expressApp = await getHandler();
-  expressApp(req, res);
+  try {
+    const expressApp = await getHandler();
+    expressApp(req, res);
+  } catch (err: unknown) {
+    console.error('Vercel NestJS bootstrap error:', err);
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({
+      statusCode: 500,
+      message: 'Serverless function initialization failed',
+      error: message,
+    });
+  }
 }

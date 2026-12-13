@@ -55,9 +55,18 @@ describe('Vercel serverless handler (api/index.ts)', () => {
       });
 
     const req = { url: '/api/v1' } as Request;
-    const res = {} as Response;
+    const json = vi.fn();
+    const status = vi.fn().mockReturnValue({ json });
+    const res = { status } as unknown as Response;
 
-    await expect(handler(req, res)).rejects.toThrow('DB unavailable');
+    await handler(req, res);
+    expect(status).toHaveBeenCalledWith(500);
+    expect(json).toHaveBeenCalledWith({
+      statusCode: 500,
+      message: 'Serverless function initialization failed',
+      error: 'DB unavailable',
+    });
+
     await handler(req, res);
 
     expect(mockCreateApp).toHaveBeenCalledTimes(2);
