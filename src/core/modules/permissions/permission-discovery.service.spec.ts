@@ -77,11 +77,26 @@ describe('PermissionDiscoveryService', () => {
       ],
     } as unknown as DiscoveryService;
 
-    const upsert = vi.fn((args: unknown) => args);
-    const $transaction = vi.fn(async (ops: unknown[]) => ops);
+    const findMany = vi.fn(async () => [
+      {
+        key: 'products.view_cost',
+        module: 'Products & Catalog',
+        label: 'Old Label',
+        description: 'Old description',
+      },
+      {
+        key: 'orders.view',
+        module: 'Sales & Orders',
+        label: 'View Orders',
+        description: 'View orders, invoices, and sales history',
+      },
+    ]);
+    const createMany = vi.fn(async ({ data }: { data: unknown[] }) => ({
+      count: data.length,
+    }));
+    const update = vi.fn(async (args: unknown) => args);
     const prisma = {
-      permission: { upsert },
-      $transaction,
+      permission: { findMany, createMany, update },
     } as unknown as PrismaService;
 
     const service = new PermissionDiscoveryService(
@@ -126,27 +141,23 @@ describe('PermissionDiscoveryService', () => {
         'settings.manage',
       ]),
     );
-    expect(upsert).toHaveBeenCalledTimes(STANDARD_PERMISSIONS.length + 3);
-    expect($transaction).toHaveBeenCalledTimes(1);
-    expect(upsert).toHaveBeenCalledWith({
-      where: { key: 'orders.export' },
-      create: {
-        key: 'orders.export',
-        module: 'Orders',
-        label: 'Export Orders',
-        description: null,
-      },
-      update: {},
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(createMany).toHaveBeenCalledTimes(1);
+    expect(createMany).toHaveBeenCalledWith({
+      data: expect.arrayContaining([
+        {
+          key: 'orders.export',
+          module: 'Orders',
+          label: 'Export Orders',
+          description: null,
+        },
+      ]),
+      skipDuplicates: true,
     });
-    expect(upsert).toHaveBeenCalledWith({
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith({
       where: { key: 'products.view_cost' },
-      create: {
-        key: 'products.view_cost',
-        module: 'Products & Catalog',
-        label: 'View Cost Price',
-        description: 'View garment purchase and cost prices',
-      },
-      update: {
+      data: {
         module: 'Products & Catalog',
         label: 'View Cost Price',
         description: 'View garment purchase and cost prices',
@@ -154,18 +165,25 @@ describe('PermissionDiscoveryService', () => {
     });
   });
 
-  it('still syncs standard CartSync permissions when controllers have no @RequirePermissions metadata', async () => {
+  it('still syncs standard CartSync permissions when controllers have no @RequirePermissions metadata and skips writes when up to date', async () => {
     const discoveryService = {
       getControllers: () => [
         { instance: new PlainController(), metatype: PlainController },
       ],
     } as unknown as DiscoveryService;
 
-    const upsert = vi.fn((args: unknown) => args);
-    const $transaction = vi.fn(async (ops: unknown[]) => ops);
+    const findMany = vi.fn(async () =>
+      STANDARD_PERMISSIONS.map((p) => ({
+        key: p.key,
+        module: p.module,
+        label: p.label,
+        description: p.description,
+      })),
+    );
+    const createMany = vi.fn();
+    const update = vi.fn();
     const prisma = {
-      permission: { upsert },
-      $transaction,
+      permission: { findMany, createMany, update },
     } as unknown as PrismaService;
 
     const service = new PermissionDiscoveryService(
@@ -180,7 +198,8 @@ describe('PermissionDiscoveryService', () => {
     const result = await service.onModuleInit();
 
     expect(result).toBeUndefined();
-    expect($transaction).toHaveBeenCalledTimes(1);
-    expect(upsert).toHaveBeenCalledTimes(STANDARD_PERMISSIONS.length);
+    expect(findMany).toHaveBeenCalledTimes(1);
+    expect(createMany).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 });
