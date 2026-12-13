@@ -17,10 +17,7 @@ import {
   Roles,
 } from '../../../core/common/decorators/index.js';
 import { DeadStockService } from './dead-stock.service.js';
-import {
-  QueryDeadStockDto,
-  QuickDiscountDto,
-} from './dto/dead-stock.dto.js';
+import { QueryDeadStockDto, QuickDiscountDto } from './dto/dead-stock.dto.js';
 
 @Controller('inventory/dead-stock')
 export class DeadStockController {

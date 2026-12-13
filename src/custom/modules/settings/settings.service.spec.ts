@@ -1,9 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import {
-  AiProvider,
-  AiStudioStyle,
-  LogoPosition,
-} from '@prisma/client';
+import { AiProvider, AiStudioStyle, LogoPosition } from '@prisma/client';
 import { SettingsService } from './settings.service.js';
 
 describe('SettingsService', () => {
@@ -73,7 +69,9 @@ describe('SettingsService', () => {
     expect(result.hasAiApiKey).toBe(true);
     expect(result.aiApiKeyLast4).toBe('7890');
     expect(result.aiApiKeyMasked).toBe('â€¢â€¢â€¢â€¢7890');
-    expect((result as unknown as Record<string, unknown>).aiApiKey).toBeUndefined();
+    expect(
+      (result as unknown as Record<string, unknown>).aiApiKey,
+    ).toBeUndefined();
   });
 
   it('preserves existing encrypted key when aiApiKey is omitted or empty', async () => {

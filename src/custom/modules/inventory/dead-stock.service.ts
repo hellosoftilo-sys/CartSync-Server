@@ -104,11 +104,7 @@ export class DeadStockService {
   private async resolveThresholdDays(
     requestedDays?: number,
   ): Promise<30 | 60 | 90> {
-    if (
-      requestedDays === 30 ||
-      requestedDays === 60 ||
-      requestedDays === 90
-    ) {
+    if (requestedDays === 30 || requestedDays === 60 || requestedDays === 90) {
       return requestedDays;
     }
 
@@ -385,10 +381,7 @@ export class DeadStockService {
         let latestSoldAt: Date | null = null;
         let earliestCreatedAt = first.variant.createdAt;
         for (const g of group) {
-          if (
-            g.lastSoldAt &&
-            (!latestSoldAt || g.lastSoldAt > latestSoldAt)
-          ) {
+          if (g.lastSoldAt && (!latestSoldAt || g.lastSoldAt > latestSoldAt)) {
             latestSoldAt = g.lastSoldAt;
           }
           if (g.variant.createdAt < earliestCreatedAt) {
@@ -561,8 +554,7 @@ export class DeadStockService {
 
     const now = new Date();
     if (!force && settings?.lastDeadStockAlertAt) {
-      const elapsedMs =
-        now.getTime() - settings.lastDeadStockAlertAt.getTime();
+      const elapsedMs = now.getTime() - settings.lastDeadStockAlertAt.getTime();
       if (elapsedMs < MS_PER_DAY) {
         return {
           triggered: false,

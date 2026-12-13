@@ -6,11 +6,7 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import {
-  AiProvider,
-  AiStudioStyle,
-  LogoPosition,
-} from '@prisma/client';
+import { AiProvider, AiStudioStyle, LogoPosition } from '@prisma/client';
 
 export class UpdateAiSettingsDto {
   @IsOptional()

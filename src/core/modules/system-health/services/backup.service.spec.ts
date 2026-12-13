@@ -274,15 +274,13 @@ describe('BackupService', () => {
         }),
       },
       invoice: {
-        findMany: vi
-          .fn()
-          .mockResolvedValue([
-            {
-              id: 'inv-1',
-              customerId: 'cust-1',
-              issuedAt: '2026-02-01T00:00:00.000Z',
-            },
-          ]),
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'inv-1',
+            customerId: 'cust-1',
+            issuedAt: '2026-02-01T00:00:00.000Z',
+          },
+        ]),
         deleteMany: vi.fn(async () => {
           callOrder.push('delete:invoice');
           return { count: 1 };

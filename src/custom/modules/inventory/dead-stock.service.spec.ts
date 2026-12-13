@@ -58,10 +58,7 @@ describe('DeadStockService', () => {
       }),
     };
 
-    service = new DeadStockService(
-      prismaMock as any,
-      notificationMock as any,
-    );
+    service = new DeadStockService(prismaMock as any, notificationMock as any);
   });
 
   it('detects dead-stock variants, excludes newly added & recently sold variants, and sorts by blockedCapital DESC', async () => {
