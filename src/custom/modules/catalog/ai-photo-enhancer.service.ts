@@ -35,7 +35,7 @@ const ALLOWED_IMAGE_MIME_TYPES = new Set([
 ]);
 
 const GEMINI_IMAGE_ENDPOINT =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent';
+  'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent';
 const OPENAI_IMAGE_EDIT_ENDPOINT = 'https://api.openai.com/v1/images/edits';
 
 interface LoadedImage {
