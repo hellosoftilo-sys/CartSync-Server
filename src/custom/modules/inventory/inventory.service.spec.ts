@@ -85,6 +85,23 @@ describe('InventoryService', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('allows negative stock and logs warning on POS_SALE when allowNegativeStock is true', async () => {
+    const service = new InventoryService({} as never, {} as never);
+    const { tx, getState } = makeTxMock({ stockQty: 1, reservedQty: 0 });
+
+    const result = await service.applyMovementInTx(tx as never, {
+      branchId: 'branch-1',
+      variantId: 'var-1',
+      type: StockMovementType.POS_SALE,
+      quantity: 3,
+      allowNegativeStock: true,
+      referenceId: 'INV-202612-0001',
+    });
+
+    expect(getState()).toEqual({ stockQty: -2, reservedQty: 0 });
+    expect(result.inventory.stockQty).toBe(-2);
+  });
+
   it('aggregates online available stock across active fulfillment branches', async () => {
     const prisma = {
       productVariant: {

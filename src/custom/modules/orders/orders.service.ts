@@ -66,6 +66,12 @@ const FULFILLED_STATES = new Set<OrderStatus>([
   OrderStatus.EXCHANGED,
 ]);
 
+const ORDER_DETAIL_INCLUDE = {
+  branch: { select: { id: true, name: true, code: true } },
+  customer: true,
+  items: true,
+} as const;
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -77,6 +83,23 @@ export class OrdersService {
 
   private roundMoney(value: number): number {
     return Number(value.toFixed(2));
+  }
+
+  private parseAndValidateSoldAt(soldAt?: string): Date | undefined {
+    if (!soldAt) return undefined;
+    const parsed = new Date(soldAt);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException('Invalid soldAt timestamp');
+    }
+    const now = Date.now();
+    const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+    if (parsed.getTime() > now) {
+      throw new BadRequestException('soldAt cannot be in the future');
+    }
+    if (now - parsed.getTime() > sevenDaysMs) {
+      throw new BadRequestException('soldAt cannot be older than 7 days');
+    }
+    return parsed;
   }
 
   private async generateInvoiceNo(
@@ -206,7 +229,25 @@ export class OrdersService {
   async posCheckout(
     dto: PosCheckoutDto,
     actorOrId?: AuthenticatedUser | string,
+    onDuplicate?: () => void,
   ) {
+    if (dto.clientOrderId) {
+      const existingOrder = await this.prisma.order.findUnique({
+        where: { clientOrderId: dto.clientOrderId },
+        include: ORDER_DETAIL_INCLUDE,
+      });
+      if (existingOrder) {
+        onDuplicate?.();
+        return existingOrder;
+      }
+    }
+
+    const soldAtDate = this.parseAndValidateSoldAt(dto.soldAt);
+    const isOfflineSynced = Boolean(soldAtDate || dto.offlineReceiptNo);
+    const allowNegativeStock = Boolean(
+      dto.clientOrderId || soldAtDate || dto.offlineReceiptNo,
+    );
+
     const actorId = typeof actorOrId === 'string' ? actorOrId : actorOrId?.id;
     const actorRole =
       typeof actorOrId === 'string' ? undefined : actorOrId?.role;
@@ -229,9 +270,10 @@ export class OrdersService {
       }
     }
 
-    return this.prisma.$transaction(
-      async (tx) => {
-        const [branch, customer, prepared] = await Promise.all([
+    try {
+      return await this.prisma.$transaction(
+        async (tx) => {
+          const [branch, customer, prepared] = await Promise.all([
           tx.branch.findUnique({
             where: { id: dto.branchId },
             select: { id: true, isActive: true },
@@ -285,6 +327,7 @@ export class OrdersService {
             referenceId: invoiceNo,
             note: `POS sale ${invoiceNo}`,
             createdById: actorId,
+            allowNegativeStock,
           }),
         );
 
@@ -314,6 +357,9 @@ export class OrdersService {
         return tx.order.create({
           data: {
             invoiceNo,
+            clientOrderId: dto.clientOrderId,
+            offlineReceiptNo: dto.offlineReceiptNo,
+            isOfflineSynced,
             channel: SalesChannel.POS,
             status: OrderStatus.COMPLETED,
             branchId: dto.branchId,
@@ -332,17 +378,31 @@ export class OrdersService {
               Prisma.InputJsonValue | undefined,
             note: dto.note,
             createdById: actorId,
+            ...(soldAtDate ? { createdAt: soldAtDate } : {}),
             items: { create: preparedItems },
           },
-          include: {
-            branch: { select: { id: true, name: true, code: true } },
-            customer: true,
-            items: true,
-          },
+          include: ORDER_DETAIL_INCLUDE,
         });
       },
       { maxWait: 10_000, timeout: 25_000 },
     );
+    } catch (error) {
+      if (
+        dto.clientOrderId &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existingOrder = await this.prisma.order.findUnique({
+          where: { clientOrderId: dto.clientOrderId },
+          include: ORDER_DETAIL_INCLUDE,
+        });
+        if (existingOrder) {
+          onDuplicate?.();
+          return existingOrder;
+        }
+      }
+      throw error;
+    }
   }
 
   /**

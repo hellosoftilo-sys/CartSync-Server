@@ -447,9 +447,12 @@ model Customer {
 }
 
 model Order {
-  id             String         @id @default(uuid())
-  invoiceNo      String         @unique // e.g. "INV-202612-0001"
-  channel        SalesChannel   @default(POS)
+  id               String         @id @default(uuid())
+  invoiceNo        String         @unique // e.g. "INV-202612-0001"
+  clientOrderId    String?        @unique @map("client_order_id")
+  offlineReceiptNo String?        @map("offline_receipt_no")
+  isOfflineSynced  Boolean        @default(false) @map("is_offline_synced")
+  channel          SalesChannel   @default(POS)
   status         OrderStatus    @default(COMPLETED)
   branchId       String
   branch         Branch         @relation(fields: [branchId], references: [id])

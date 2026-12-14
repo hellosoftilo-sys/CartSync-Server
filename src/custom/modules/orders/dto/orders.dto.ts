@@ -5,6 +5,7 @@ import {
   IsEmail,
   IsEnum,
   IsInt,
+  IsISO8601,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -115,6 +116,21 @@ export class PosCheckoutDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  clientOrderId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  offlineReceiptNo?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  soldAt?: string;
 }
 
 export class ShippingInfoDto {
@@ -211,6 +227,21 @@ export class CreateOnlineOrderDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  clientOrderId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  offlineReceiptNo?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  soldAt?: string;
 }
 
 export class UpdateOrderStatusDto {
@@ -221,6 +252,21 @@ export class UpdateOrderStatusDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  clientOrderId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  offlineReceiptNo?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  soldAt?: string;
 }
 
 export class QueryOrdersDto extends PaginationQueryDto {

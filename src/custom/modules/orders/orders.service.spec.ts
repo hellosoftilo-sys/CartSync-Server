@@ -643,4 +643,157 @@ describe('OrdersService', () => {
     );
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it('returns existing order idempotently when duplicate clientOrderId is provided', async () => {
+    const existingOrder = {
+      id: 'ord-existing',
+      invoiceNo: 'INV-202612-0042',
+      clientOrderId: 'pos-term-1-0042',
+      offlineReceiptNo: 'OFF-0042',
+      isOfflineSynced: true,
+      channel: SalesChannel.POS,
+      status: OrderStatus.COMPLETED,
+    };
+    const applyMovementInTx = vi.fn();
+    const onDuplicate = vi.fn();
+    const prisma = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue(existingOrder),
+      },
+      $transaction: vi.fn(),
+    };
+
+    const service = new OrdersService(
+      prisma as never,
+      { applyMovementInTx } as never,
+      new CustomersService(prisma as never),
+      { hasAllPermissions: vi.fn().mockResolvedValue(true) } as never,
+    );
+
+    const result = await service.posCheckout(
+      {
+        branchId: 'b-1',
+        clientOrderId: 'pos-term-1-0042',
+        offlineReceiptNo: 'OFF-0042',
+        items: [{ variantId: 'var-1', quantity: 1 }],
+      },
+      'cashier-1',
+      onDuplicate,
+    );
+
+    expect(result).toBe(existingOrder);
+    expect(onDuplicate).toHaveBeenCalledTimes(1);
+    expect(prisma.order.findUnique).toHaveBeenCalledWith({
+      where: { clientOrderId: 'pos-term-1-0042' },
+      include: {
+        branch: { select: { id: true, name: true, code: true } },
+        customer: true,
+        items: true,
+      },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(applyMovementInTx).not.toHaveBeenCalled();
+  });
+
+  it('preserves soldAt as createdAt, marks isOfflineSynced, and allows negative stock on offline sync', async () => {
+    const applyMovementInTx = vi.fn().mockResolvedValue({});
+    const orderCreate = vi.fn().mockImplementation(async ({ data }) => ({
+      id: 'ord-offline-1',
+      ...data,
+    }));
+    const soldAt = new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString();
+
+    const tx = {
+      branch: {
+        findUnique: vi.fn().mockResolvedValue({ id: 'b-1', isActive: true }),
+      },
+      productVariant: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            id: 'var-1',
+            name: 'Size M',
+            sku: 'SKU-1',
+            costPrice: 300,
+            sellingPrice: 500,
+            discountPrice: null,
+            product: { name: 'Shirt', isActive: true },
+          },
+        ]),
+      },
+      order: {
+        findFirst: vi.fn().mockResolvedValue(null),
+        create: orderCreate,
+      },
+    };
+
+    const prisma = {
+      order: {
+        findUnique: vi.fn().mockResolvedValue(null),
+      },
+      $transaction: vi.fn((cb: (client: unknown) => unknown) => cb(tx)),
+    };
+
+    const service = new OrdersService(
+      prisma as never,
+      { applyMovementInTx } as never,
+      new CustomersService(prisma as never),
+      { hasAllPermissions: vi.fn().mockResolvedValue(true) } as never,
+    );
+
+    const result = await service.posCheckout(
+      {
+        branchId: 'b-1',
+        clientOrderId: 'pos-term-1-0099',
+        offlineReceiptNo: 'OFF-0099',
+        soldAt,
+        items: [{ variantId: 'var-1', quantity: 1 }],
+      },
+      'cashier-1',
+    );
+
+    expect(result.isOfflineSynced).toBe(true);
+    expect(result.offlineReceiptNo).toBe('OFF-0099');
+    expect(result.clientOrderId).toBe('pos-term-1-0099');
+    expect(result.createdAt).toEqual(new Date(soldAt));
+    expect(applyMovementInTx).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({
+        allowNegativeStock: true,
+      }),
+    );
+  });
+
+  it('rejects soldAt timestamps in the future or older than 7 days', async () => {
+    const prisma = {
+      order: { findUnique: vi.fn().mockResolvedValue(null) },
+      $transaction: vi.fn(),
+    };
+    const service = new OrdersService(
+      prisma as never,
+      { applyMovementInTx: vi.fn() } as never,
+      new CustomersService(prisma as never),
+      { hasAllPermissions: vi.fn().mockResolvedValue(true) } as never,
+    );
+
+    const futureDate = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+    await expect(
+      service.posCheckout({
+        branchId: 'b-1',
+        soldAt: futureDate,
+        items: [{ variantId: 'var-1', quantity: 1 }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    const eightDaysAgo = new Date(
+      Date.now() - 8 * 24 * 60 * 60 * 1000,
+    ).toISOString();
+    await expect(
+      service.posCheckout({
+        branchId: 'b-1',
+        soldAt: eightDaysAgo,
+        items: [{ variantId: 'var-1', quantity: 1 }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
 });

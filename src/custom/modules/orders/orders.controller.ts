@@ -9,7 +9,9 @@ import {
   Patch,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   type AuthenticatedUser,
   CurrentUser,
@@ -37,8 +39,11 @@ export class OrdersController {
   posCheckout(
     @Body() dto: PosCheckoutDto,
     @CurrentUser() actor: AuthenticatedUser,
+    @Res({ passthrough: true }) res: Response,
   ) {
-    return this.ordersService.posCheckout(dto, actor);
+    return this.ordersService.posCheckout(dto, actor, () => {
+      res.status(HttpStatus.OK);
+    });
   }
 
   @Public()

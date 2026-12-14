@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, Role, StockMovementType } from '@prisma/client';
@@ -21,6 +22,7 @@ export interface ApplyMovementInput {
   referenceId?: string;
   note?: string;
   createdById?: string;
+  allowNegativeStock?: boolean;
 }
 
 const INVENTORY_RELATION_INCLUDE = {
@@ -36,6 +38,8 @@ const INVENTORY_RELATION_INCLUDE = {
 
 @Injectable()
 export class InventoryService {
+  private readonly logger = new Logger(InventoryService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly permissionsService: PermissionsService,
@@ -112,9 +116,15 @@ export class InventoryService {
       case StockMovementType.TRANSFER_OUT:
       case StockMovementType.EXCHANGE_OUT:
         if (available < quantity) {
-          throw new BadRequestException(
-            `Insufficient available stock in branch "${branchId}" (available: ${available}, requested: ${quantity})`,
-          );
+          if (type === StockMovementType.POS_SALE && input.allowNegativeStock) {
+            this.logger.warn(
+              `Negative stock on offline POS sync: branch=${branchId}, variant=${variantId}, available=${available}, requested=${quantity}, resultingStock=${inventory.stockQty - quantity}, ref=${referenceId ?? 'N/A'}`,
+            );
+          } else {
+            throw new BadRequestException(
+              `Insufficient available stock in branch "${branchId}" (available: ${available}, requested: ${quantity})`,
+            );
+          }
         }
         nextStockQty -= quantity;
         ledgerQuantity = -quantity;
