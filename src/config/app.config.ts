@@ -40,6 +40,7 @@ export interface AppConfig {
     secure: boolean;
   };
   encryptionKey: string;
+  storageEncryptionKey?: string;
   vapid: {
     publicKey: string;
     privateKey: string;
@@ -155,6 +156,12 @@ export const appConfig = registerAs('app', (): AppConfig => {
     },
     encryptionKey:
       process.env.APP_ENCRYPTION_KEY?.trim() ||
+      process.env.JWT_ACCESS_SECRET ||
+      '',
+    storageEncryptionKey:
+      process.env.STORAGE_ENCRYPTION_KEY?.trim() ||
+      process.env.APP_ENCRYPTION_KEY?.trim() ||
+      process.env.JWT_SECRET?.trim() ||
       process.env.JWT_ACCESS_SECRET ||
       '',
     vapid: {

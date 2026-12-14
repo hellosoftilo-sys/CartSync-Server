@@ -2,6 +2,8 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  Logger,
+  Optional,
   PayloadTooLargeException,
 } from '@nestjs/common';
 import type { ConfigType } from '@nestjs/config';
@@ -9,15 +11,22 @@ import {
   appConfig,
   type StorageProviderType,
 } from '../../../config/app.config.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { createByosStorageProvider } from './adapters/byos-storage.adapters.js';
 import { CloudinaryStorageAdapter } from './adapters/cloudinary-storage.adapter.js';
 import { LocalStorageAdapter } from './adapters/local-storage.adapter.js';
 import { S3StorageAdapter } from './adapters/s3-storage.adapter.js';
+import type {
+  ByosStorageProvider,
+  StorageCredentials,
+} from './interfaces/byos-storage.interface.js';
 import type {
   StorageProvider,
   UploadedMediaFile,
   UploadResult,
 } from './interfaces/storage-provider.interface.js';
 import { sanitizeFolder } from './media.utils.js';
+import { StorageEncryptionUtil } from './utils/storage-encryption.util.js';
 
 export const DEFAULT_ALLOWED_MIME_TYPES: readonly string[] = [
   'image/jpeg',
@@ -41,6 +50,7 @@ export interface UploadMediaOptions {
 
 @Injectable()
 export class MediaService {
+  private readonly logger = new Logger(MediaService.name);
   private readonly providers: Record<StorageProviderType, StorageProvider>;
 
   constructor(
@@ -49,6 +59,8 @@ export class MediaService {
     private readonly localAdapter: LocalStorageAdapter,
     private readonly cloudinaryAdapter: CloudinaryStorageAdapter,
     private readonly s3Adapter: S3StorageAdapter,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {
     this.providers = {
       local: this.localAdapter,
@@ -65,6 +77,50 @@ export class MediaService {
       );
     }
     return provider;
+  }
+
+  async resolveActiveProvider(): Promise<StorageProvider> {
+    if (!this.prisma) {
+      return this.getActiveProvider();
+    }
+
+    try {
+      const settings = await this.prisma.storeSettings.findUnique({
+        where: { id: 'default' },
+        select: {
+          storageProvider: true,
+          storageConfigEncrypted: true,
+        },
+      });
+
+      if (
+        settings &&
+        settings.storageProvider &&
+        settings.storageProvider !== 'SYSTEM_DEFAULT' &&
+        settings.storageConfigEncrypted
+      ) {
+        const credentials =
+          StorageEncryptionUtil.decryptConfig<StorageCredentials>(
+            settings.storageConfigEncrypted,
+            this.config.storageEncryptionKey || this.config.encryptionKey,
+          );
+        const byosProvider = createByosStorageProvider(
+          settings.storageProvider as ByosStorageProvider,
+          credentials,
+        );
+        if (byosProvider) {
+          return byosProvider;
+        }
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Failed to resolve store BYOS storage provider, falling back to system default: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+
+    return this.getActiveProvider();
   }
 
   private validateFile(
@@ -102,7 +158,8 @@ export class MediaService {
     this.validateFile(file, options);
 
     const folder = sanitizeFolder(options?.folder);
-    return this.getActiveProvider().upload({
+    const provider = await this.resolveActiveProvider();
+    return provider.upload({
       buffer: file.buffer,
       originalName: file.originalname,
       mimeType: file.mimetype,
@@ -123,7 +180,19 @@ export class MediaService {
       this.validateFile(file, options);
     }
 
-    return Promise.all(files.map((file) => this.upload(file, options)));
+    const folder = sanitizeFolder(options?.folder);
+    const provider = await this.resolveActiveProvider();
+    return Promise.all(
+      files.map((file) =>
+        provider.upload({
+          buffer: file.buffer,
+          originalName: file.originalname,
+          mimeType: file.mimetype,
+          size: file.size,
+          folder,
+        }),
+      ),
+    );
   }
 
   async delete(key: string): Promise<void> {
@@ -132,6 +201,7 @@ export class MediaService {
       throw new BadRequestException('Storage key is required');
     }
 
-    await this.getActiveProvider().delete(trimmedKey);
+    const provider = await this.resolveActiveProvider();
+    await provider.delete(trimmedKey);
   }
 }

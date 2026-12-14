@@ -1,5 +1,7 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { BadRequestException } from '@nestjs/common';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { AiProvider, AiStudioStyle, LogoPosition } from '@prisma/client';
+import { StorageEncryptionUtil } from '../../../core/modules/media/utils/storage-encryption.util.js';
 import { SettingsService } from './settings.service.js';
 
 describe('SettingsService', () => {
@@ -8,11 +10,13 @@ describe('SettingsService', () => {
     storeSettings: {
       findUnique: ReturnType<typeof vi.fn>;
       upsert: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
     };
   };
 
   const mockConfig = {
     encryptionKey: 'unit-test-encryption-secret-32-chars',
+    storageEncryptionKey: 'unit-test-storage-secret-32-chars!!',
   } as any;
 
   beforeEach(() => {
@@ -20,9 +24,15 @@ describe('SettingsService', () => {
       storeSettings: {
         findUnique: vi.fn(),
         upsert: vi.fn(),
+        update: vi.fn(),
       },
     };
     service = new SettingsService(prismaMock as any, mockConfig);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('returns default unconfigured masked settings when no row exists', async () => {
@@ -209,5 +219,172 @@ describe('SettingsService', () => {
         },
       }),
     );
+  });
+
+  describe('BYOS storage settings', () => {
+    it('returns SYSTEM_DEFAULT unconfigured when no row exists', async () => {
+      prismaMock.storeSettings.findUnique.mockResolvedValue(null);
+
+      const result = await service.getStorageSettings();
+
+      expect(result).toEqual({
+        provider: 'SYSTEM_DEFAULT',
+        isConfigured: false,
+        verifiedAt: null,
+        maskedCredentials: {},
+      });
+    });
+
+    it('encrypts credentials on update and returns masked secrets', async () => {
+      prismaMock.storeSettings.findUnique.mockResolvedValue(null);
+      prismaMock.storeSettings.upsert.mockImplementation(async ({ create }) => ({
+        ...create,
+      }));
+
+      const result = await service.updateStorageSettings({
+        provider: 'CLOUDINARY',
+        credentials: {
+          cloudName: 'demo-cloud',
+          apiKey: 'key-12345678',
+          apiSecret: 'super-secret-9999',
+        },
+      });
+
+      const upsertCall = prismaMock.storeSettings.upsert.mock.calls[0][0];
+      expect(upsertCall.create.storageProvider).toBe('CLOUDINARY');
+      expect(upsertCall.create.storageConfigEncrypted).toBeTruthy();
+      expect(upsertCall.create.storageConfigEncrypted).not.toContain(
+        'super-secret-9999',
+      );
+
+      expect(result).toEqual({
+        provider: 'CLOUDINARY',
+        isConfigured: true,
+        verifiedAt: null,
+        maskedCredentials: {
+          cloudName: 'demo-cloud',
+          apiKey: '••••••••5678',
+          apiSecret: '••••••••9999',
+        },
+      });
+    });
+
+    it('preserves existing secret values when masked placeholders are submitted', async () => {
+      const encrypted = StorageEncryptionUtil.encryptConfig(
+        {
+          cloudName: 'demo-cloud',
+          apiKey: 'original-key-1111',
+          apiSecret: 'original-secret-2222',
+        },
+        mockConfig.storageEncryptionKey,
+      );
+
+      prismaMock.storeSettings.findUnique.mockResolvedValue({
+        storageProvider: 'CLOUDINARY',
+        storageConfigEncrypted: encrypted,
+      });
+      prismaMock.storeSettings.upsert.mockImplementation(async ({ update }) => ({
+        ...update,
+      }));
+
+      const result = await service.updateStorageSettings({
+        provider: 'CLOUDINARY',
+        credentials: {
+          cloudName: 'updated-cloud',
+          apiKey: '••••••••1111',
+          apiSecret: '••••••••2222',
+        },
+      });
+
+      const upsertCall = prismaMock.storeSettings.upsert.mock.calls[0][0];
+      const decrypted = StorageEncryptionUtil.decryptConfig<{
+        cloudName: string;
+        apiKey: string;
+        apiSecret: string;
+      }>(
+        upsertCall.update.storageConfigEncrypted,
+        mockConfig.storageEncryptionKey,
+      );
+
+      expect(decrypted).toEqual({
+        cloudName: 'updated-cloud',
+        apiKey: 'original-key-1111',
+        apiSecret: 'original-secret-2222',
+      });
+      expect(result.maskedCredentials.cloudName).toBe('updated-cloud');
+      expect(result.maskedCredentials.apiSecret).toBe('••••••••2222');
+    });
+
+    it('validates provider-specific required fields', async () => {
+      prismaMock.storeSettings.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.updateStorageSettings({
+          provider: 'CLOUDFLARE_R2',
+          credentials: {
+            endpoint: 'https://acct.r2.cloudflarestorage.com',
+            bucket: 'my-bucket',
+          },
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('tests ImgBB connection and updates storageVerifiedAt', async () => {
+      const encrypted = StorageEncryptionUtil.encryptConfig(
+        { imgbbApiKey: 'imgbb-secret-1234' },
+        mockConfig.storageEncryptionKey,
+      );
+      prismaMock.storeSettings.findUnique.mockResolvedValue({
+        storageProvider: 'IMGBB',
+        storageConfigEncrypted: encrypted,
+      });
+      prismaMock.storeSettings.update.mockResolvedValue({});
+
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          data: {
+            id: 'img-1',
+            display_url: 'https://i.ibb.co/test/byos-connection-test.png',
+          },
+        }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      const result = await service.testStorageConnection({});
+
+      expect(result.success).toBe(true);
+      expect(result.provider).toBe('IMGBB');
+      expect(result.sampleUrl).toBe(
+        'https://i.ibb.co/test/byos-connection-test.png',
+      );
+      expect(typeof result.latencyMs).toBe('number');
+      expect(prismaMock.storeSettings.update).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns 400 BadRequestException when connection test fails', async () => {
+      prismaMock.storeSettings.findUnique.mockResolvedValue(null);
+
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        json: async () => ({ message: 'Invalid private key' }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+
+      await expect(
+        service.testStorageConnection({
+          provider: 'IMAGEKIT',
+          credentials: {
+            urlEndpoint: 'https://ik.imagekit.io/demo',
+            publicKey: 'public_123',
+            privateKey: 'private_bad',
+          },
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
   });
 });

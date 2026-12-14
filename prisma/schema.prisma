@@ -614,6 +614,9 @@ model StoreSettings {
   deadStockAlertDays    Int           @default(60) @map("dead_stock_alert_days")
   deadStockAlertEnabled Boolean       @default(true) @map("dead_stock_alert_enabled")
   lastDeadStockAlertAt  DateTime?     @map("last_dead_stock_alert_at")
+  storageProvider       String        @default("SYSTEM_DEFAULT") @map("storage_provider")
+  storageConfigEncrypted String?      @map("storage_config_encrypted")
+  storageVerifiedAt     DateTime?     @map("storage_verified_at")
   updatedAt             DateTime      @updatedAt @map("updated_at")
 
   @@map("store_settings")

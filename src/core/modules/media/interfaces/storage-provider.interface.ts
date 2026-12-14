@@ -17,10 +17,16 @@ export interface UploadFileInput {
   folder: string;
 }
 
+export type UploadProviderName =
+  | StorageProviderType
+  | 'imagekit'
+  | 'cloudflare_r2'
+  | 'imgbb';
+
 export interface UploadResult {
   url: string;
   key: string;
-  provider: StorageProviderType;
+  provider: UploadProviderName;
   originalName: string;
   mimeType: string;
   size: number;
@@ -28,7 +34,7 @@ export interface UploadResult {
 }
 
 export interface StorageProvider {
-  readonly providerName: StorageProviderType;
+  readonly providerName: UploadProviderName;
   upload(file: UploadFileInput): Promise<UploadResult>;
   delete(key: string): Promise<void>;
 }
