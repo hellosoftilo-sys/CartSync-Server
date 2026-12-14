@@ -36,8 +36,24 @@ export class LocalStorageAdapter implements StorageProvider {
     const targetDir = path.resolve(baseDir, folder);
     const targetPath = path.resolve(targetDir, fileName);
 
-    await mkdir(targetDir, { recursive: true });
-    await writeFile(targetPath, file.buffer);
+    if (process.env.VERCEL === '1' || process.env.VERCEL === 'true') {
+      throw new BadRequestException(
+        'Please configure a free Image Storage provider (Cloudinary or ImgBB) in System & Settings -> Storage & CDN before uploading images.',
+      );
+    }
+
+    try {
+      await mkdir(targetDir, { recursive: true });
+      await writeFile(targetPath, file.buffer);
+    } catch (error) {
+      const nodeError = error as NodeJS.ErrnoException;
+      if (nodeError.code === 'EROFS') {
+        throw new BadRequestException(
+          'Please configure a free Image Storage provider (Cloudinary or ImgBB) in System & Settings -> Storage & CDN before uploading images.',
+        );
+      }
+      throw error;
+    }
 
     const key = `${folder}/${fileName}`;
     const publicPrefix = this.config.storage.local.uploadDir

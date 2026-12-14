@@ -11,10 +11,16 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { ResponseMessage } from '../../common/decorators/index.js';
 import { DeleteMediaDto, UploadMediaDto } from './dto/upload-media.dto.js';
 import type { UploadedMediaFile } from './interfaces/storage-provider.interface.js';
 import { MediaService } from './media.service.js';
+
+const UPLOAD_INTERCEPTOR_OPTIONS = {
+  storage: memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024 },
+};
 
 @Controller('media')
 export class MediaController {
@@ -22,7 +28,7 @@ export class MediaController {
 
   @Post('upload')
   @HttpCode(HttpStatus.CREATED)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', UPLOAD_INTERCEPTOR_OPTIONS))
   @ResponseMessage('File uploaded successfully')
   async upload(
     @UploadedFile() file: UploadedMediaFile,
@@ -36,7 +42,7 @@ export class MediaController {
 
   @Post('upload-many')
   @HttpCode(HttpStatus.CREATED)
-  @UseInterceptors(FilesInterceptor('files', 10))
+  @UseInterceptors(FilesInterceptor('files', 10, UPLOAD_INTERCEPTOR_OPTIONS))
   @ResponseMessage('Files uploaded successfully')
   async uploadMany(
     @UploadedFiles() files: UploadedMediaFile[],

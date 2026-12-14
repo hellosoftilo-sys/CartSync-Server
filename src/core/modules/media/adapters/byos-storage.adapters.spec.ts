@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '../../../../config/app.config.js';
 import { MediaService } from '../media.service.js';
@@ -186,5 +187,153 @@ describe('BYOS Storage Adapters & MediaService resolution', () => {
 
     const fallbackProvider = await mediaService.resolveActiveProvider();
     expect(fallbackProvider.providerName).toBe('local');
+  });
+
+  it('MediaService + DynamicCloudinaryAdapter uploads a real PNG buffer with valid SHA-1 signature', async () => {
+    const realPngBuffer = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      'base64',
+    );
+    const storageKey = 'test-storage-encryption-key-32-chars!!';
+    const config = {
+      appName: 'CartSync',
+      encryptionKey: storageKey,
+      storageEncryptionKey: storageKey,
+      storage: {
+        provider: 'local',
+        maxFileSizeMb: 5,
+        maxFileSizeBytes: 5 * 1024 * 1024,
+        local: { uploadDir: 'uploads', appUrl: 'http://localhost:3000' },
+        cloudinary: { cloudName: '', apiKey: '', apiSecret: '' },
+        s3: { bucket: '', region: '', accessKeyId: '', secretAccessKey: '' },
+      },
+    } as unknown as AppConfig;
+
+    const encrypted = StorageEncryptionUtil.encryptConfig(
+      {
+        cloudName: 'demo-cloud',
+        apiKey: 'cld_key',
+        apiSecret: 'cld_secret',
+      },
+      storageKey,
+    );
+
+    const prismaMock = {
+      storeSettings: {
+        findUnique: vi.fn().mockResolvedValue({
+          storageProvider: 'CLOUDINARY',
+          storageConfigEncrypted: encrypted,
+        }),
+      },
+    };
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      text: async () =>
+        JSON.stringify({
+          secure_url:
+            'https://res.cloudinary.com/demo-cloud/image/upload/v1/products/test.png',
+          public_id: 'products/test',
+        }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const mediaService = new MediaService(
+      config,
+      new LocalStorageAdapter(config),
+      new CloudinaryStorageAdapter(config),
+      new S3StorageAdapter(config),
+      prismaMock as any,
+    );
+
+    const result = await mediaService.upload(
+      {
+        originalname: 'product.png',
+        mimetype: 'image/png',
+        size: realPngBuffer.length,
+        buffer: realPngBuffer,
+      },
+      { folder: 'products' },
+    );
+
+    expect(result.provider).toBe('cloudinary');
+    expect(result.url).toBe(
+      'https://res.cloudinary.com/demo-cloud/image/upload/v1/products/test.png',
+    );
+
+    const [endpoint, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(endpoint).toBe(
+      'https://api.cloudinary.com/v1_1/demo-cloud/image/upload',
+    );
+
+    const form = init.body as FormData;
+    const uploadedFile = form.get('file') as Blob;
+    expect(uploadedFile).toBeInstanceOf(Blob);
+    expect(uploadedFile.type).toBe('image/png');
+    expect(uploadedFile.size).toBe(realPngBuffer.length);
+
+    const folder = String(form.get('folder'));
+    const publicId = String(form.get('public_id'));
+    const timestamp = String(form.get('timestamp'));
+    const signature = String(form.get('signature'));
+
+    const expectedSignature = createHash('sha1')
+      .update(
+        `folder=${folder}&public_id=${publicId}&timestamp=${timestamp}cld_secret`,
+      )
+      .digest('hex');
+    expect(signature).toBe(expectedSignature);
+  });
+
+  it('DynamicCloudinaryAdapter surfaces exact Cloudinary error message when !response.ok', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+        text: async () =>
+          JSON.stringify({ error: { message: 'Invalid Signature' } }),
+      }),
+    );
+
+    const adapter = new DynamicCloudinaryAdapter({
+      cloudName: 'demo',
+      apiKey: 'key123',
+      apiSecret: 'wrong_secret',
+    });
+
+    await expect(adapter.upload(sampleInput)).rejects.toThrow(
+      'Cloudinary upload failed: Invalid Signature',
+    );
+  });
+
+  it('LocalStorageAdapter returns actionable BadRequestException on Vercel when SYSTEM_DEFAULT is active', async () => {
+    const prevVercel = process.env.VERCEL;
+    process.env.VERCEL = '1';
+
+    try {
+      const config = {
+        storage: {
+          provider: 'local',
+          maxFileSizeMb: 5,
+          maxFileSizeBytes: 5 * 1024 * 1024,
+          local: { uploadDir: 'uploads', appUrl: 'http://localhost:3000' },
+        },
+      } as unknown as AppConfig;
+
+      const localAdapter = new LocalStorageAdapter(config);
+      await expect(localAdapter.upload(sampleInput)).rejects.toThrow(
+        'Please configure a free Image Storage provider (Cloudinary or ImgBB) in System & Settings -> Storage & CDN before uploading images.',
+      );
+    } finally {
+      if (prevVercel === undefined) {
+        delete process.env.VERCEL;
+      } else {
+        process.env.VERCEL = prevVercel;
+      }
+    }
   });
 });

@@ -14,6 +14,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { Role } from '@prisma/client';
 import {
   type AuthenticatedUser,
@@ -101,7 +102,12 @@ export class ProductsController {
   @Post('ai-enhance-image')
   @RequirePermissions('catalog.manage')
   @HttpCode(HttpStatus.OK)
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
   @ResponseMessage('Product image enhanced successfully')
   aiEnhanceImage(
     @UploadedFile() file: UploadedMediaFile | undefined,

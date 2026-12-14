@@ -3,7 +3,7 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, Logger } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import type {
   ByosStorageProvider,
@@ -21,23 +21,50 @@ function extractErrorMessage(err: unknown): string {
   return String(err);
 }
 
-async function parseJsonSafely(
-  response: Response,
-): Promise<Record<string, unknown>> {
-  try {
-    return (await response.json()) as Record<string, unknown>;
-  } catch {
-    return {};
+async function parseResponseBody(response: Response): Promise<{
+  data: Record<string, unknown>;
+  rawText: string;
+}> {
+  if (typeof response.text === 'function') {
+    const rawText = await response.text();
+    if (!rawText) {
+      return { data: {}, rawText: '' };
+    }
+    try {
+      return {
+        data: JSON.parse(rawText) as Record<string, unknown>,
+        rawText,
+      };
+    } catch {
+      return { data: {}, rawText };
+    }
   }
+
+  try {
+    const data = (await response.json()) as Record<string, unknown>;
+    return { data, rawText: JSON.stringify(data) };
+  } catch {
+    return { data: {}, rawText: '' };
+  }
+}
+
+function toFileBlob(file: UploadFileInput): Blob {
+  const bytes = new Uint8Array(file.buffer);
+  return new Blob([bytes], {
+    type: file.mimeType || 'application/octet-stream',
+  });
 }
 
 export class DynamicCloudinaryAdapter implements StorageProvider {
   readonly providerName = 'cloudinary' as const;
+  private readonly logger = new Logger(DynamicCloudinaryAdapter.name);
 
   constructor(private readonly credentials: StorageCredentials) {}
 
   private getRequiredCredentials() {
-    const { cloudName, apiKey, apiSecret } = this.credentials;
+    const cloudName = this.credentials.cloudName?.trim();
+    const apiKey = this.credentials.apiKey?.trim();
+    const apiSecret = this.credentials.apiSecret?.trim();
     if (!cloudName || !apiKey || !apiSecret) {
       throw new BadRequestException(
         'Cloudinary credentials (cloudName, apiKey, apiSecret) are incomplete',
@@ -73,11 +100,7 @@ export class DynamicCloudinaryAdapter implements StorageProvider {
     );
 
     const form = new FormData();
-    form.append(
-      'file',
-      new Blob([new Uint8Array(file.buffer)], { type: file.mimeType }),
-      fileName,
-    );
+    form.append('file', toFileBlob(file), fileName);
     form.append('api_key', apiKey);
     form.append('timestamp', timestamp);
     form.append('signature', signature);
@@ -85,14 +108,26 @@ export class DynamicCloudinaryAdapter implements StorageProvider {
     form.append('public_id', stem);
 
     const endpoint = `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`;
-    const response = await fetch(endpoint, { method: 'POST', body: form });
-    const data = await parseJsonSafely(response);
+    let response: Response;
+    try {
+      response = await fetch(endpoint, { method: 'POST', body: form });
+    } catch (error) {
+      const reason = extractErrorMessage(error);
+      this.logger.error(`Cloudinary network error: ${reason}`);
+      throw new BadRequestException(`Cloudinary upload failed: ${reason}`);
+    }
+
+    const { data, rawText } = await parseResponseBody(response);
 
     if (!response.ok || typeof data.secure_url !== 'string') {
       const errObj = data.error as { message?: string } | undefined;
       const message =
-        errObj?.message ??
+        errObj?.message ||
+        rawText ||
         `Cloudinary returned HTTP ${response.status} ${response.statusText}`;
+      this.logger.error(
+        `Cloudinary upload failed (HTTP ${response.status}): ${rawText || message}`,
+      );
       throw new BadRequestException(`Cloudinary upload failed: ${message}`);
     }
 
@@ -128,11 +163,12 @@ export class DynamicCloudinaryAdapter implements StorageProvider {
 
 export class DynamicImageKitAdapter implements StorageProvider {
   readonly providerName = 'imagekit' as const;
+  private readonly logger = new Logger(DynamicImageKitAdapter.name);
 
   constructor(private readonly credentials: StorageCredentials) {}
 
   private getAuthHeader(): string {
-    const { privateKey } = this.credentials;
+    const privateKey = this.credentials.privateKey?.trim();
     if (!privateKey) {
       throw new BadRequestException(
         'ImageKit privateKey is required for uploads',
@@ -147,29 +183,34 @@ export class DynamicImageKitAdapter implements StorageProvider {
     const { fileName } = buildSafeFilename(file.originalName, file.mimeType);
 
     const form = new FormData();
-    form.append(
-      'file',
-      new Blob([new Uint8Array(file.buffer)], { type: file.mimeType }),
-      fileName,
-    );
+    form.append('file', toFileBlob(file), fileName);
     form.append('fileName', fileName);
     form.append('folder', `/${folder}`);
 
-    const response = await fetch(
-      'https://upload.imagekit.io/api/v1/files/upload',
-      {
+    let response: Response;
+    try {
+      response = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
         method: 'POST',
         headers: { Authorization: authHeader },
         body: form,
-      },
-    );
-    const data = await parseJsonSafely(response);
+      });
+    } catch (error) {
+      const reason = extractErrorMessage(error);
+      this.logger.error(`ImageKit network error: ${reason}`);
+      throw new BadRequestException(`ImageKit upload failed: ${reason}`);
+    }
+
+    const { data, rawText } = await parseResponseBody(response);
 
     if (!response.ok || typeof data.url !== 'string') {
       const message =
-        typeof data.message === 'string'
+        typeof data.message === 'string' && data.message
           ? data.message
-          : `ImageKit returned HTTP ${response.status} ${response.statusText}`;
+          : rawText ||
+            `ImageKit returned HTTP ${response.status} ${response.statusText}`;
+      this.logger.error(
+        `ImageKit upload failed (HTTP ${response.status}): ${rawText || message}`,
+      );
       throw new BadRequestException(`ImageKit upload failed: ${message}`);
     }
 
@@ -282,11 +323,12 @@ export class DynamicCloudflareR2Adapter implements StorageProvider {
 
 export class DynamicImgBBAdapter implements StorageProvider {
   readonly providerName = 'imgbb' as const;
+  private readonly logger = new Logger(DynamicImgBBAdapter.name);
 
   constructor(private readonly credentials: StorageCredentials) {}
 
   async upload(file: UploadFileInput): Promise<UploadResult> {
-    const { imgbbApiKey } = this.credentials;
+    const imgbbApiKey = this.credentials.imgbbApiKey?.trim();
     if (!imgbbApiKey) {
       throw new BadRequestException(
         'ImgBB API key (imgbbApiKey) is required for uploads',
@@ -300,12 +342,20 @@ export class DynamicImgBBAdapter implements StorageProvider {
     );
 
     const form = new FormData();
-    form.append('image', file.buffer.toString('base64'));
+    form.append('image', Buffer.from(file.buffer).toString('base64'));
     form.append('name', stem);
 
     const endpoint = `https://api.imgbb.com/1/upload?key=${encodeURIComponent(imgbbApiKey)}`;
-    const response = await fetch(endpoint, { method: 'POST', body: form });
-    const json = await parseJsonSafely(response);
+    let response: Response;
+    try {
+      response = await fetch(endpoint, { method: 'POST', body: form });
+    } catch (error) {
+      const reason = extractErrorMessage(error);
+      this.logger.error(`ImgBB network error: ${reason}`);
+      throw new BadRequestException(`ImgBB upload failed: ${reason}`);
+    }
+
+    const { data: json, rawText } = await parseResponseBody(response);
     const data = json.data as
       | { display_url?: string; url?: string; id?: string }
       | undefined;
@@ -313,8 +363,12 @@ export class DynamicImgBBAdapter implements StorageProvider {
     if (!response.ok || !json.success || typeof data?.display_url !== 'string') {
       const errObj = json.error as { message?: string } | undefined;
       const message =
-        errObj?.message ??
+        errObj?.message ||
+        rawText ||
         `ImgBB returned HTTP ${response.status} ${response.statusText}`;
+      this.logger.error(
+        `ImgBB upload failed (HTTP ${response.status}): ${rawText || message}`,
+      );
       throw new BadRequestException(`ImgBB upload failed: ${message}`);
     }
 
