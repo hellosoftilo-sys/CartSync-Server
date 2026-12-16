@@ -13,10 +13,12 @@ import { AuditLogInterceptor } from './modules/audit-log/audit-log.interceptor.j
 import { AuditLogModule } from './modules/audit-log/audit-log.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
+import { MarketingModule } from './modules/marketing/marketing.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { PermissionsGuard } from './modules/permissions/permissions.guard.js';
 import { PermissionsModule } from './modules/permissions/permissions.module.js';
+import { StorefrontModule } from './modules/storefront/storefront.module.js';
 import { SystemHealthModule } from './modules/system-health/system-health.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 
@@ -26,11 +28,13 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     UsersModule,
     DashboardModule,
+    MarketingModule,
     AiGatewayModule,
     MediaModule,
     NotificationsModule,
     AuditLogModule,
     PermissionsModule,
+    StorefrontModule,
     SystemHealthModule,
   ],
   providers: [
@@ -68,11 +72,13 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     UsersModule,
     DashboardModule,
+    MarketingModule,
     AiGatewayModule,
     MediaModule,
     NotificationsModule,
     AuditLogModule,
     PermissionsModule,
+    StorefrontModule,
     SystemHealthModule,
   ],
 })

@@ -2,10 +2,12 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { Prisma, StockMovementType, TransferStatus } from '@prisma/client';
 import { PrismaService } from '../../../core/database/prisma.service.js';
+import { StorefrontService } from '../../../core/modules/storefront/storefront.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import {
   CreateStockTransferDto,
@@ -17,6 +19,7 @@ export class StockTransfersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly inventoryService: InventoryService,
+    @Optional() private readonly storefrontService?: StorefrontService,
   ) {}
 
   private generateTransferNo(): string {
@@ -138,7 +141,7 @@ export class StockTransfersService {
   }
 
   async dispatch(id: string, actorId?: string) {
-    return this.prisma.$transaction(
+    const result = await this.prisma.$transaction(
       async (tx) => {
         const transfer = await tx.stockTransfer.findUnique({
           where: { id },
@@ -173,10 +176,12 @@ export class StockTransfersService {
       },
       { maxWait: 10_000, timeout: 20_000 },
     );
+    this.storefrontService?.clearCatalogCache();
+    return result;
   }
 
   async receive(id: string, actorId?: string) {
-    return this.prisma.$transaction(
+    const result = await this.prisma.$transaction(
       async (tx) => {
         const transfer = await tx.stockTransfer.findUnique({
           where: { id },
@@ -211,10 +216,12 @@ export class StockTransfersService {
       },
       { maxWait: 10_000, timeout: 20_000 },
     );
+    this.storefrontService?.clearCatalogCache();
+    return result;
   }
 
   async cancel(id: string, actorId?: string) {
-    return this.prisma.$transaction(
+    const result = await this.prisma.$transaction(
       async (tx) => {
         const transfer = await tx.stockTransfer.findUnique({
           where: { id },
@@ -255,5 +262,7 @@ export class StockTransfersService {
       },
       { maxWait: 10_000, timeout: 20_000 },
     );
+    this.storefrontService?.clearCatalogCache();
+    return result;
   }
 }

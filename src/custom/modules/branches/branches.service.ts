@@ -2,9 +2,11 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../core/database/prisma.service.js';
+import { StorefrontService } from '../../../core/modules/storefront/storefront.service.js';
 import {
   CreateBranchDto,
   QueryBranchesDto,
@@ -13,7 +15,10 @@ import {
 
 @Injectable()
 export class BranchesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly storefrontService?: StorefrontService,
+  ) {}
 
   async create(dto: CreateBranchDto) {
     const code = dto.code.trim().toUpperCase();
@@ -106,7 +111,7 @@ export class BranchesService {
       }
     }
 
-    return this.prisma.branch.update({
+    const updated = await this.prisma.branch.update({
       where: { id },
       data: {
         name: dto.name?.trim(),
@@ -118,13 +123,17 @@ export class BranchesService {
         isActive: dto.isActive,
       },
     });
+    this.storefrontService?.clearCatalogCache();
+    return updated;
   }
 
   async remove(id: string) {
     await this.findOne(id);
-    return this.prisma.branch.update({
+    const updated = await this.prisma.branch.update({
       where: { id },
       data: { isActive: false },
     });
+    this.storefrontService?.clearCatalogCache();
+    return updated;
   }
 }

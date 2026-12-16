@@ -3,11 +3,13 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, Role, StockMovementType } from '@prisma/client';
 import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
+import { StorefrontService } from '../../../core/modules/storefront/storefront.service.js';
 import {
   QueryInventoryDto,
   QueryStockLedgerDto,
@@ -43,6 +45,7 @@ export class InventoryService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly permissionsService: PermissionsService,
+    @Optional() private readonly storefrontService?: StorefrontService,
   ) {}
 
   private async canViewCostPrice(user?: AuthenticatedUser): Promise<boolean> {
@@ -203,7 +206,7 @@ export class InventoryService {
   }
 
   async recordMovement(dto: RecordStockMovementDto, actorId?: string) {
-    return this.prisma.$transaction(
+    const result = await this.prisma.$transaction(
       (tx) =>
         this.applyMovementInTx(tx, {
           ...dto,
@@ -211,6 +214,8 @@ export class InventoryService {
         }),
       { maxWait: 10_000, timeout: 20_000 },
     );
+    this.storefrontService?.clearCatalogCache();
+    return result;
   }
 
   async findAllInventory(query: QueryInventoryDto, user?: AuthenticatedUser) {

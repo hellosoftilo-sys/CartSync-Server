@@ -131,6 +131,11 @@ export class PosCheckoutDto {
   @IsOptional()
   @IsISO8601()
   soldAt?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  couponCode?: string;
 }
 
 export class ShippingInfoDto {

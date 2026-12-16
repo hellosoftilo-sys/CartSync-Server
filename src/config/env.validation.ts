@@ -56,6 +56,7 @@ export const envSchema = z
 
     OBSERVE_APP_KEY: z.string().optional().default(''),
     OBSERVE_APP_SECRET: z.string().optional().default(''),
+    WHATSAPP_WEBHOOK_URL: z.string().trim().optional().default(''),
 
     // Media & Storage
     STORAGE_PROVIDER: z.enum(['local', 'cloudinary', 's3']).default('local'),

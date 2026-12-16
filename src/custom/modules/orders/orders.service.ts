@@ -3,6 +3,7 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   OrderStatus,
@@ -16,6 +17,8 @@ import {
 import type { AuthenticatedUser } from '../../../core/common/decorators/index.js';
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
+import { MarketingService } from '../../../core/modules/marketing/marketing.service.js';
+import { StorefrontService } from '../../../core/modules/storefront/storefront.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
 import {
@@ -79,6 +82,8 @@ export class OrdersService {
     private readonly inventoryService: InventoryService,
     private readonly customersService: CustomersService,
     private readonly permissionsService: PermissionsService,
+    @Optional() private readonly marketingService?: MarketingService,
+    @Optional() private readonly storefrontService?: StorefrontService,
   ) {}
 
   private roundMoney(value: number): number {
@@ -271,7 +276,7 @@ export class OrdersService {
     }
 
     try {
-      return await this.prisma.$transaction(
+      const order = await this.prisma.$transaction(
         async (tx) => {
           const [branch, customer, prepared] = await Promise.all([
           tx.branch.findUnique({
@@ -294,7 +299,25 @@ export class OrdersService {
 
         const { subtotal, preparedItems, aggregatedQty } = prepared;
 
-        const discountAmount = dto.discountAmount ?? 0;
+        let couponDiscountAmount = 0;
+        let appliedCouponCode: string | null = null;
+        if (dto.couponCode?.trim()) {
+          if (!this.marketingService) {
+            throw new BadRequestException('Coupon redemption is unavailable');
+          }
+          const redeemed = await this.marketingService.redeemCouponInTx(
+            tx,
+            dto.couponCode,
+            subtotal,
+          );
+          couponDiscountAmount = redeemed.discountAmount;
+          appliedCouponCode = redeemed.code;
+        }
+
+        const manualDiscountAmount = dto.discountAmount ?? 0;
+        const discountAmount = this.roundMoney(
+          manualDiscountAmount + couponDiscountAmount,
+        );
         const taxAmount = dto.taxAmount ?? 0;
         const grandTotal = this.roundMoney(
           Math.max(0, subtotal - discountAmount + taxAmount),
@@ -376,6 +399,7 @@ export class OrdersService {
             paymentStatus: payment.paymentStatus,
             paymentDetails: dto.paymentDetails as unknown as
               Prisma.InputJsonValue | undefined,
+            couponCode: appliedCouponCode,
             note: dto.note,
             createdById: actorId,
             ...(soldAtDate ? { createdAt: soldAtDate } : {}),
@@ -386,6 +410,8 @@ export class OrdersService {
       },
       { maxWait: 10_000, timeout: 25_000 },
     );
+      this.storefrontService?.clearCatalogCache();
+      return order;
     } catch (error) {
       if (
         dto.clientOrderId &&
@@ -464,7 +490,7 @@ export class OrdersService {
    * - Creates Order in PENDING status
    */
   async createOnlineOrder(dto: CreateOnlineOrderDto, actorId?: string) {
-    return this.prisma.$transaction(
+    const order = await this.prisma.$transaction(
       async (tx) => {
         const { subtotal, preparedItems, aggregatedQty } =
           await this.prepareOrderItems(tx, dto.items);
@@ -544,6 +570,8 @@ export class OrdersService {
       },
       { maxWait: 10_000, timeout: 20_000 },
     );
+    this.storefrontService?.clearCatalogCache();
+    return order;
   }
 
   /**
@@ -551,7 +579,7 @@ export class OrdersService {
    * stock reservations, fulfillment deductions, cancellations, and returns.
    */
   async updateStatus(id: string, dto: UpdateOrderStatusDto, actorId?: string) {
-    return this.prisma.$transaction(
+    const updated = await this.prisma.$transaction(
       async (tx) => {
         const order = await tx.order.findUnique({
           where: { id },
@@ -655,6 +683,8 @@ export class OrdersService {
       },
       { maxWait: 10_000, timeout: 20_000 },
     );
+    this.storefrontService?.clearCatalogCache();
+    return updated;
   }
 
   async findAll(query: QueryOrdersDto) {
@@ -752,7 +782,7 @@ export class OrdersService {
     dto: CreateOrderExchangeDto,
     userId?: string,
   ) {
-    return this.prisma.$transaction(
+    const result = await this.prisma.$transaction(
       async (tx) => {
         const order = await tx.order.findUnique({
           where: { id: orderId },
@@ -1125,5 +1155,7 @@ export class OrdersService {
       },
       { maxWait: 10_000, timeout: 20_000 },
     );
+    this.storefrontService?.clearCatalogCache();
+    return result;
   }
 }

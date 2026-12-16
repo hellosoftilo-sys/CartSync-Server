@@ -470,6 +470,7 @@ model Order {
   paymentStatus  PaymentStatus  @default(PAID)
   paymentDetails Json?          // e.g. [{ method: "CASH", amount: 500 }, { method: "BKASH", amount: 700, trxId: "..." }]
   shippingInfo   Json?          // For ONLINE channel: { recipientName, phone, address, city, courierNote }
+  couponCode     String?        @map("coupon_code")
   note           String?
   hasExchanges   Boolean        @default(false)
   items          OrderItem[]
@@ -620,4 +621,56 @@ model StoreSettings {
   updatedAt             DateTime      @updatedAt @map("updated_at")
 
   @@map("store_settings")
+}
+
+// =============================================================================
+// Phase 5: Repeat-Customer WhatsApp Campaign, Promo Coupons & Storefront Banner
+// =============================================================================
+
+model PromoCoupon {
+  id                String   @id @default(uuid())
+  code              String   @unique
+  title             String
+  discountType      String   // 'FLAT' | 'PERCENTAGE'
+  discountValue     Decimal  @db.Decimal(10, 2)
+  minOrderAmount    Decimal? @db.Decimal(10, 2)
+  maxDiscountAmount Decimal? @db.Decimal(10, 2)
+  validUntil        DateTime
+  usageLimit        Int?
+  usedCount         Int      @default(0)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  @@index([isActive, validUntil])
+  @@map("promo_coupons")
+}
+
+model MarketingCampaign {
+  id              String   @id @default(uuid())
+  name            String
+  channel         String   @default("WHATSAPP") // 'WHATSAPP' | 'SMS'
+  audienceSegment String   // 'ALL_CUSTOMERS' | 'VIP_REPEAT' | 'INACTIVE_60_DAYS'
+  messageTemplate String
+  couponCode      String?
+  targetCount     Int      @default(0)
+  sentCount       Int      @default(0)
+  status          String   @default("SENT") // 'DRAFT' | 'SENT'
+  createdAt       DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("marketing_campaigns")
+}
+
+model StoreBanner {
+  id         String    @id @default(uuid())
+  headline   String
+  badgeText  String?
+  ctaText    String?
+  ctaLink    String?   @default("/shop")
+  couponCode String?
+  endsAt     DateTime?
+  isActive   Boolean   @default(true)
+  updatedAt  DateTime  @updatedAt
+
+  @@map("store_banners")
 }
