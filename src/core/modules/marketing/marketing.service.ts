@@ -108,6 +108,12 @@ export class MarketingService {
           variants: {
             some: {
               discountPrice: { not: null },
+              inventories: {
+                some: {
+                  branch: { isActive: true, isOnlineFulfillment: true },
+                  stockQty: { gt: 0 },
+                },
+              },
             },
           },
         },
@@ -180,7 +186,9 @@ export class MarketingService {
         variants,
         createdAt: product.createdAt,
       };
-    });
+    })
+      .filter((product) => product.totalStock > 0)
+      .slice(0, 8);
 
     const payload = {
       banner: isBannerActive ? latestBanner : null,
@@ -359,6 +367,7 @@ export class MarketingService {
     return {
       valid: true as const,
       code: coupon.code,
+      title: coupon.title,
       discountType: coupon.discountType,
       discountValue,
       discountAmount: this.roundMoney(Math.max(0, discountAmount)),

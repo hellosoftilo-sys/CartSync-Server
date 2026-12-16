@@ -187,6 +187,7 @@ describe('MarketingService', () => {
     expect(validated).toEqual({
       valid: true,
       code: 'FLASH25',
+      title: '25% Off',
       discountType: 'PERCENTAGE',
       discountValue: 25,
       discountAmount: 400,
