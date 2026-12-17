@@ -136,6 +136,17 @@ export class PosCheckoutDto {
   @IsString()
   @MaxLength(64)
   couponCode?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  redeemPoints?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  referralCode?: string;
 }
 
 export class ShippingInfoDto {

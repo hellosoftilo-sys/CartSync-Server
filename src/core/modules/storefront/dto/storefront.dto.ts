@@ -154,6 +154,17 @@ export class StorefrontCheckoutDto {
   @MaxLength(64)
   couponCode?: string;
 
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  redeemPoints?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  referralCode?: string;
+
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })

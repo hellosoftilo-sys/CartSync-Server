@@ -13,6 +13,7 @@ import { AuditLogInterceptor } from './modules/audit-log/audit-log.interceptor.j
 import { AuditLogModule } from './modules/audit-log/audit-log.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { DashboardModule } from './modules/dashboard/dashboard.module.js';
+import { LoyaltyModule } from './modules/loyalty/loyalty.module.js';
 import { MarketingModule } from './modules/marketing/marketing.module.js';
 import { MediaModule } from './modules/media/media.module.js';
 import { NotificationsModule } from './modules/notifications/notifications.module.js';
@@ -28,6 +29,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     UsersModule,
     DashboardModule,
+    LoyaltyModule,
     MarketingModule,
     AiGatewayModule,
     MediaModule,
@@ -72,6 +74,7 @@ import { UsersModule } from './modules/users/users.module.js';
     AuthModule,
     UsersModule,
     DashboardModule,
+    LoyaltyModule,
     MarketingModule,
     AiGatewayModule,
     MediaModule,

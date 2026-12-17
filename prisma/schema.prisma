@@ -431,16 +431,24 @@ enum PaymentStatus {
 }
 
 model Customer {
-  id           String   @id @default(uuid())
-  name         String
-  phone        String   @unique // Primary lookup key across POS & E-Commerce
-  email        String?
-  address      String?
-  dueBalance   Decimal  @default(0) @db.Decimal(12, 2) // Customer credit/due ledger
-  loyaltyPts   Int      @default(0)
-  orders       Order[]
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                  String               @id @default(uuid())
+  name                String
+  phone               String               @unique // Primary lookup key across POS & E-Commerce
+  email               String?
+  address             String?
+  dueBalance          Decimal              @default(0) @db.Decimal(12, 2) // Customer credit/due ledger
+  loyaltyPts          Int                  @default(0)
+  loyaltyPoints       Int                  @default(0)
+  lifetimeSpend       Decimal              @default(0) @db.Decimal(12, 2)
+  memberTier          String               @default("REGULAR")
+  referralCode        String?              @unique
+  referredById        String?
+  referredBy          Customer?            @relation("CustomerReferrals", fields: [referredById], references: [id])
+  referrals           Customer[]           @relation("CustomerReferrals")
+  loyaltyTransactions LoyaltyTransaction[]
+  orders              Order[]
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
 
   @@index([phone])
   @@map("customers")
@@ -470,8 +478,13 @@ model Order {
   paymentStatus  PaymentStatus  @default(PAID)
   paymentDetails Json?          // e.g. [{ method: "CASH", amount: 500 }, { method: "BKASH", amount: 700, trxId: "..." }]
   shippingInfo   Json?          // For ONLINE channel: { recipientName, phone, address, city, courierNote }
-  couponCode     String?        @map("coupon_code")
-  note           String?
+  couponCode             String?        @map("coupon_code")
+  pointsEarned           Int            @default(0)
+  pointsRedeemed         Int            @default(0)
+  loyaltyDiscount        Decimal        @default(0) @db.Decimal(10, 2)
+  nextVisitVoucherCode   String?
+  nextVisitVoucherExpiry DateTime?
+  note                   String?
   hasExchanges   Boolean        @default(false)
   items          OrderItem[]
   exchanges      OrderExchange[]
@@ -673,4 +686,36 @@ model StoreBanner {
   updatedAt  DateTime  @updatedAt
 
   @@map("store_banners")
+}
+
+// =============================================================================
+// Repeat-Customer Retention Engine: Loyalty Points, Vouchers & Referrals
+// =============================================================================
+
+model LoyaltyTransaction {
+  id          String   @id @default(uuid())
+  customerId  String
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderId     String?
+  type        String   // 'EARN' | 'REDEEM' | 'REFERRAL_BONUS' | 'MANUAL_ADJUST'
+  points      Int      // positive for earn/bonus, negative for redeem
+  description String
+  createdAt   DateTime @default(now())
+
+  @@index([customerId, createdAt])
+  @@map("loyalty_transactions")
+}
+
+model LoyaltySetting {
+  id                 String  @id @default("default")
+  earnRatePercent    Decimal @default(3.0) @db.Decimal(5, 2)
+  pointValueBdt      Decimal @default(1.0) @db.Decimal(5, 2)
+  minRedeemPoints    Int     @default(50)
+  voucherEnabled     Boolean @default(true)
+  voucherDiscountBdt Decimal @default(200) @db.Decimal(10, 2)
+  voucherMinOrderBdt Decimal @default(1000) @db.Decimal(10, 2)
+  voucherValidDays   Int     @default(30)
+  referralBonusBdt   Decimal @default(200) @db.Decimal(10, 2)
+
+  @@map("loyalty_settings")
 }

@@ -13,6 +13,7 @@ import {
   StockMovementType,
 } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
+import { LoyaltyService } from '../loyalty/loyalty.service.js';
 import { MarketingService } from '../marketing/marketing.service.js';
 import {
   StorefrontCheckoutDto,
@@ -92,6 +93,7 @@ export class StorefrontService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly marketingService?: MarketingService,
+    @Optional() private readonly loyaltyService?: LoyaltyService,
   ) {}
 
   async getBanner() {
@@ -717,7 +719,7 @@ export class StorefrontService {
           storeSettings as Record<string, unknown> | null,
         );
 
-        let discountAmount = 0;
+        let baseDiscountAmount = 0;
         let appliedCouponCode: string | null = null;
         if (dto.couponCode?.trim()) {
           if (!this.marketingService) {
@@ -728,9 +730,25 @@ export class StorefrontService {
             dto.couponCode,
             subtotal,
           );
-          discountAmount = redeemed.discountAmount;
+          baseDiscountAmount = redeemed.discountAmount;
           appliedCouponCode = redeemed.code;
         }
+
+        const retentionPlan = this.loyaltyService
+          ? await this.loyaltyService.prepareCheckoutRetentionInTx(tx, {
+              customer,
+              subtotal,
+              baseDiscountAmount,
+              redeemPoints: dto.redeemPoints,
+              referralCode: dto.referralCode,
+            })
+          : null;
+
+        const loyaltyDiscount = retentionPlan?.loyaltyDiscount ?? 0;
+        const referralDiscount = retentionPlan?.referralDiscount ?? 0;
+        const discountAmount = this.roundMoney(
+          baseDiscountAmount + loyaltyDiscount + referralDiscount,
+        );
 
         const grandTotal = this.roundMoney(
           Math.max(0, subtotal - discountAmount) + deliveryCharge,
@@ -755,6 +773,12 @@ export class StorefrontService {
             paymentMethod,
             paymentStatus: PaymentStatus.UNPAID,
             couponCode: appliedCouponCode,
+            pointsEarned: retentionPlan?.pointsEarned ?? 0,
+            pointsRedeemed: retentionPlan?.pointsRedeemed ?? 0,
+            loyaltyDiscount,
+            nextVisitVoucherCode: retentionPlan?.nextVisitVoucherCode ?? null,
+            nextVisitVoucherExpiry:
+              retentionPlan?.nextVisitVoucherExpiry ?? null,
             shippingInfo: {
               recipientName: dto.customerName.trim(),
               phone,
@@ -772,6 +796,19 @@ export class StorefrontService {
             items: true,
           },
         });
+
+        if (retentionPlan && this.loyaltyService) {
+          const payableAmount = this.roundMoney(
+            Math.max(0, subtotal - discountAmount),
+          );
+          await this.loyaltyService.finalizeCheckoutRetentionInTx(tx, {
+            customer,
+            orderId: order.id,
+            invoiceNo,
+            payableAmount,
+            plan: retentionPlan,
+          });
+        }
 
         return {
           ...order,

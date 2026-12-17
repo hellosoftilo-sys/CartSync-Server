@@ -18,6 +18,7 @@ import type { AuthenticatedUser } from '../../../core/common/decorators/index.js
 import { PrismaService } from '../../../core/database/prisma.service.js';
 import { PermissionsService } from '../../../core/modules/permissions/permissions.service.js';
 import { MarketingService } from '../../../core/modules/marketing/marketing.service.js';
+import { LoyaltyService } from '../../../core/modules/loyalty/loyalty.service.js';
 import { StorefrontService } from '../../../core/modules/storefront/storefront.service.js';
 import { CustomersService } from '../customers/customers.service.js';
 import { InventoryService } from '../inventory/inventory.service.js';
@@ -84,6 +85,7 @@ export class OrdersService {
     private readonly permissionsService: PermissionsService,
     @Optional() private readonly marketingService?: MarketingService,
     @Optional() private readonly storefrontService?: StorefrontService,
+    @Optional() private readonly loyaltyService?: LoyaltyService,
   ) {}
 
   private roundMoney(value: number): number {
@@ -315,8 +317,24 @@ export class OrdersService {
         }
 
         const manualDiscountAmount = dto.discountAmount ?? 0;
-        const discountAmount = this.roundMoney(
+        const baseDiscountAmount = this.roundMoney(
           manualDiscountAmount + couponDiscountAmount,
+        );
+
+        const retentionPlan = this.loyaltyService
+          ? await this.loyaltyService.prepareCheckoutRetentionInTx(tx, {
+              customer,
+              subtotal,
+              baseDiscountAmount,
+              redeemPoints: dto.redeemPoints,
+              referralCode: dto.referralCode,
+            })
+          : null;
+
+        const loyaltyDiscount = retentionPlan?.loyaltyDiscount ?? 0;
+        const referralDiscount = retentionPlan?.referralDiscount ?? 0;
+        const discountAmount = this.roundMoney(
+          baseDiscountAmount + loyaltyDiscount + referralDiscount,
         );
         const taxAmount = dto.taxAmount ?? 0;
         const grandTotal = this.roundMoney(
@@ -363,7 +381,7 @@ export class OrdersService {
           );
         }
 
-        if (customer && payment.paidAmount > 0) {
+        if (!retentionPlan && customer && payment.paidAmount > 0) {
           const earnedPts = Math.floor(payment.paidAmount / 100);
           if (earnedPts > 0) {
             postValidationWrites.push(
@@ -377,7 +395,7 @@ export class OrdersService {
 
         await Promise.all(postValidationWrites);
 
-        return tx.order.create({
+        const createdOrder = await tx.order.create({
           data: {
             invoiceNo,
             clientOrderId: dto.clientOrderId,
@@ -400,6 +418,12 @@ export class OrdersService {
             paymentDetails: dto.paymentDetails as unknown as
               Prisma.InputJsonValue | undefined,
             couponCode: appliedCouponCode,
+            pointsEarned: retentionPlan?.pointsEarned ?? 0,
+            pointsRedeemed: retentionPlan?.pointsRedeemed ?? 0,
+            loyaltyDiscount,
+            nextVisitVoucherCode: retentionPlan?.nextVisitVoucherCode ?? null,
+            nextVisitVoucherExpiry:
+              retentionPlan?.nextVisitVoucherExpiry ?? null,
             note: dto.note,
             createdById: actorId,
             ...(soldAtDate ? { createdAt: soldAtDate } : {}),
@@ -407,6 +431,21 @@ export class OrdersService {
           },
           include: ORDER_DETAIL_INCLUDE,
         });
+
+        if (retentionPlan && this.loyaltyService) {
+          const payableAmount = this.roundMoney(
+            Math.max(0, subtotal - discountAmount),
+          );
+          await this.loyaltyService.finalizeCheckoutRetentionInTx(tx, {
+            customer,
+            orderId: createdOrder.id,
+            invoiceNo,
+            payableAmount,
+            plan: retentionPlan,
+          });
+        }
+
+        return createdOrder;
       },
       { maxWait: 10_000, timeout: 25_000 },
     );
